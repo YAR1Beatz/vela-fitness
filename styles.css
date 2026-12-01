@@ -220,7 +220,8 @@ input, textarea, select {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
-.tab-swipe-track.dragging { will-change: transform; }
+.tab-swipe-track.dragging { will-change: transform; isolation: isolate; }
+.tab-swipe-track.dragging .tab-swipe-pane { overflow: hidden; }
 .tab-swipe-pane {
   position: absolute;
   top: 0;
@@ -2155,7 +2156,11 @@ button.program-name {
 .app.tracking-open .tabbar,
 .tabbar.hidden { display: none; }
 
-/* Active bubble: one element that slides between tabs. */
+/* Active bubble: JS positions it with translate3d / scaleX (v36).
+   No CSS transition by default — a transition here replayed the slide after
+   a swipe commit and made the light bounce. JS enables a 220ms ease-out
+   only for tab-bar taps. Glow lives on a composited ::before so the shadow
+   does not repaint as the pill moves. */
 .tab-indicator {
   position: absolute;
   top: 6px;
@@ -2164,13 +2169,28 @@ button.program-name {
   width: calc((100% - 12px) / var(--tab-count, 5));
   border-radius: 999px;
   background: var(--accent);
-  box-shadow: 0 4px 14px rgba(30, 224, 200, 0.28);
-  transform: translateX(calc(100% * var(--tab-index, 0)));
-  transition: transform 250ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  box-shadow: none;
+  transform: translate3d(0, 0, 0);
+  transform-origin: left center;
+  transition: none;
   pointer-events: none;
   z-index: 0;
+  isolation: isolate;
+}
+.tab-indicator::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 4px 14px rgba(30, 224, 200, 0.28);
+  pointer-events: none;
+  transform: translateZ(0);
+  will-change: transform;
 }
 .tab-indicator.none { opacity: 0; }
+.tabbar.swiping .tab-indicator { will-change: transform; }
+.tabbar.swiping .tab-btn { transition: none; }
+.tabbar.swiping .tab-btn:active { transform: none; }
 
 .tab-btn {
   position: relative;

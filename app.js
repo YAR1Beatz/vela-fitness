@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "35";
-  const VELA_CACHE = "vela-v35";
+  const VELA_VERSION = "36";
+  const VELA_CACHE = "vela-v36";
 
   let view = "home";
   let tab = "home";
@@ -1096,7 +1096,100 @@
     syncChrome();
   }
 
-  function renderTabBar() {
+  const TAB_SWIPE_SNAP_MS = 220;
+  const TAB_SNAP_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+  function cubicBezierEase(x1, y1, x2, y2) {
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    const sampleX = (t) => ((ax * t + bx) * t + cx) * t;
+    const sampleY = (t) => ((ay * t + by) * t + cy) * t;
+    const sampleDX = (t) => (3 * ax * t + 2 * bx) * t + cx;
+    const solveT = (x) => {
+      let t = x;
+      for (let i = 0; i < 8; i++) {
+        const z = sampleX(t) - x;
+        const d = sampleDX(t);
+        if (Math.abs(z) < 1e-6 || Math.abs(d) < 1e-6) return t;
+        t -= z / d;
+        if (t < 0) t = 0;
+        else if (t > 1) t = 1;
+      }
+      let lo = 0, hi = 1;
+      t = x;
+      for (let i = 0; i < 12; i++) {
+        const sx = sampleX(t);
+        if (Math.abs(sx - x) < 1e-6) return t;
+        if (sx < x) lo = t; else hi = t;
+        t = (lo + hi) / 2;
+      }
+      return t;
+    };
+    return (x) => sampleY(solveT(Math.max(0, Math.min(1, x))));
+  }
+  const swipeEase = cubicBezierEase(0.22, 1, 0.36, 1);
+
+  function snapPx(v) {
+    const dpr = window.devicePixelRatio || 1;
+    return Math.round(v * dpr) / dpr;
+  }
+
+  /* Geometry is relative to the indicator's untransformed left edge, so a
+     translate3d(x,0,0) lines the pill up with a tab button. Cached once per
+     gesture — never read getBoundingClientRect in the drag rAF. */
+  function cacheTabSlots(bar) {
+    bar = bar || tabbarEl();
+    if (!bar) return null;
+    const ind = bar.querySelector(".tab-indicator");
+    const barRect = bar.getBoundingClientRect();
+    const leftStyle = ind ? parseFloat(getComputedStyle(ind).left) || 0 : 6;
+    const origin = barRect.left + bar.clientLeft + leftStyle;
+    const baseW = (ind && ind.offsetWidth) || 0;
+    const slots = Array.from(bar.querySelectorAll(".tab-btn")).map((btn) => {
+      const r = btn.getBoundingClientRect();
+      return { x: r.left - origin, w: r.width };
+    });
+    return { origin, baseW: baseW || (slots[0] && slots[0].w) || 1, slots };
+  }
+
+  function setIndicatorX(ind, x, sx, animate) {
+    if (!ind) return;
+    ind.style.transition = animate
+      ? ("transform " + TAB_SWIPE_SNAP_MS + "ms " + TAB_SNAP_EASE)
+      : "none";
+    ind.style.transformOrigin = "left center";
+    ind.style.transform = "translate3d(" + snapPx(x) + "px,0,0) scaleX(" + (sx == null ? 1 : sx) + ")";
+  }
+
+  function placeIndicatorAtIndex(ind, bar, idx, animateFrom) {
+    const geo = cacheTabSlots(bar);
+    if (!ind || !geo || idx < 0 || !geo.slots[idx]) return;
+    const dest = geo.slots[idx];
+    /* Don't write scaleX(0) if the bar was display:none when we measured. */
+    if (!(dest.w > 1) || !(geo.baseW > 1)) {
+      setIndicatorX(ind, 0, 1, false);
+      return;
+    }
+    const sx = dest.w / (geo.baseW || dest.w || 1);
+    const from = (animateFrom != null && animateFrom !== idx) ? geo.slots[animateFrom] : null;
+    if (from && !reduceMotion()) {
+      setIndicatorX(ind, from.x, from.w / (geo.baseW || from.w || 1), false);
+      void ind.offsetWidth;
+      setIndicatorX(ind, dest.x, sx, true);
+    } else {
+      setIndicatorX(ind, dest.x, sx, false);
+    }
+  }
+
+  function syncTabBarClasses(bar, current) {
+    bar.querySelectorAll(".tab-btn").forEach((btn) => {
+      const on = btn.getAttribute("data-tab") === current;
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-current", on ? "page" : "false");
+    });
+  }
+
+  function renderTabBar(opts) {
     const bar = tabbarEl();
     if (!bar) return;
     const items = [
@@ -1108,26 +1201,33 @@
     ];
     const current = (view === "food") ? "home" : (view === "program-week") ? "program" : (view === "review" ? (returnView === "program-week" || returnView === "program" ? "program" : tab) : (view === "workout" ? tab : view));
     const idx = items.findIndex((it) => it.id === current);
-    /* v25: the active bubble slides from the previous tab to the new one. */
     const prev = typeof bar.__tabIndex === "number" ? bar.__tabIndex : idx;
+    const animate = !(opts && opts.animate === false);
+    const reuse = !(opts && opts.force) && bar.querySelectorAll(".tab-btn").length === items.length && bar.querySelector(".tab-indicator");
     bar.style.setProperty("--tab-count", String(items.length));
-    bar.innerHTML = `<span class="tab-indicator${idx < 0 ? " none" : ""}" aria-hidden="true" data-testid="tab-indicator"></span>` + items.map((it) => {
-      const on = current === it.id ? " on" : "";
-      return `<button type="button" class="tab-btn${on}" data-action="switch-tab" data-tab="${it.id}" data-testid="tab-${it.id}" aria-label="${esc(it.label)}" aria-current="${current === it.id ? "page" : "false"}">${it.icon}<span>${esc(it.label)}</span></button>`;
-    }).join("");
-    const ind = bar.querySelector(".tab-indicator");
-    if (ind && idx >= 0) {
-      if (prev >= 0 && prev !== idx) {
-        ind.style.transition = "none";
-        ind.style.setProperty("--tab-index", String(prev));
-        void ind.offsetWidth;
-        ind.style.transition = "";
-      }
-      ind.style.setProperty("--tab-index", String(idx));
+    if (!reuse) {
+      bar.innerHTML = `<span class="tab-indicator${idx < 0 ? " none" : ""}" aria-hidden="true" data-testid="tab-indicator"></span>` + items.map((it) => {
+        const on = current === it.id ? " on" : "";
+        return `<button type="button" class="tab-btn${on}" data-action="switch-tab" data-tab="${it.id}" data-testid="tab-${it.id}" aria-label="${esc(it.label)}" aria-current="${current === it.id ? "page" : "false"}">${it.icon}<span>${esc(it.label)}</span></button>`;
+      }).join("");
+    } else {
+      /* Reuse the existing indicator so a just-finished swipe snap is not
+         destroyed and replayed (that was the bounce). Classes wait until commit. */
+      syncTabBarClasses(bar, current);
+      const indEl = bar.querySelector(".tab-indicator");
+      if (indEl) indEl.classList.toggle("none", idx < 0);
     }
     if (idx >= 0) bar.__tabIndex = idx;
     bar.setAttribute("data-testid", "tab-bar");
     syncChrome();
+    const ind = bar.querySelector(".tab-indicator");
+    if (ind && idx >= 0) {
+      /* Only animate on a tab-bar tap. After a swipe, animate:false keeps
+         the pill where the snap left it. Measure after syncChrome so the
+         bar is not display:none (that used to write scaleX(0)). */
+      const from = (animate && prev !== idx) ? prev : null;
+      placeIndicatorAtIndex(ind, bar, idx, from);
+    }
   }
 
   const TAB_ORDER = ["home", "program", "progress", "checkin", "settings"];
@@ -1178,7 +1278,6 @@
 
   const TAB_SWIPE_LOCK = 10;
   const TAB_SWIPE_COMMIT = 56;
-  const TAB_SWIPE_SNAP_MS = 220;
 
   function paintTabView(tabId, target) {
     const prevView = view;
@@ -1213,6 +1312,7 @@
     let width = 390, pendingX = 0, raf = 0;
     let viewport = null, track = null, preview = null, attachedDir = 0;
     let indicator = null, startIndex = 0, snapping = false;
+    let tabSlots = null, tabBaseW = 1;
     const warm = Object.create(null);
 
     app.addEventListener("click", (e) => {
@@ -1226,15 +1326,26 @@
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
     };
 
+    const followIndicator = (pageX) => {
+      if (!indicator || !tabSlots || !tabSlots.length) return;
+      const dir = attachedDir || (pageX < 0 ? 1 : pageX > 0 ? -1 : 0);
+      const destIndex = (dir && neighbourTab(dir)) ? startIndex + dir : startIndex;
+      const t = (destIndex === startIndex)
+        ? 0
+        : Math.max(0, Math.min(1, (-pageX * dir) / Math.max(1, width)));
+      const a = tabSlots[startIndex] || tabSlots[0];
+      const b = tabSlots[destIndex] || a;
+      const x = a.x + (b.x - a.x) * t;
+      const w = a.w + (b.w - a.w) * t;
+      setIndicatorX(indicator, x, w / (tabBaseW || w || 1), false);
+    };
+
     const applyFrame = () => {
       raf = 0;
       if (!track) return;
       const x = pendingX;
       track.style.transform = "translate3d(" + x + "px,0,0)";
-      if (indicator && attachedDir) {
-        const progress = Math.max(-1, Math.min(1, -x / Math.max(1, width)));
-        indicator.style.transform = "translate3d(" + ((startIndex + progress) * 100) + "%,0,0)";
-      }
+      followIndicator(x);
     };
 
     const queueFrame = (x) => {
@@ -1251,14 +1362,13 @@
 
     const restoreIndicator = () => {
       const bar = tabbarEl();
+      if (bar) bar.classList.remove("swiping");
       const ind = indicator || (bar && bar.querySelector(".tab-indicator"));
       const idx = TAB_ORDER.indexOf(view);
-      if (ind && idx >= 0) {
-        ind.style.transition = "";
-        ind.style.transform = "";
-        ind.style.setProperty("--tab-index", String(idx));
-      }
+      if (ind) ind.style.willChange = "";
+      if (ind && idx >= 0) placeIndicatorAtIndex(ind, bar, idx, null);
       indicator = null;
+      tabSlots = null;
     };
 
     const teardownStage = (promotePreview) => {
@@ -1346,46 +1456,57 @@
       snapping = true;
       tabAnimating = true;
       cancelRaf();
+      const startPageX = pendingX;
+      let finished = false;
       const finish = () => {
-        if (track) track.removeEventListener("transitionend", onEnd);
+        if (finished) return;
+        finished = true;
         clearTimeout(failSafe);
-        if (snapping) {
-          snapping = false;
-          if (typeof then === "function") then();
+        snapping = false;
+        pendingX = targetX;
+        if (track) {
+          track.style.transition = "none";
+          track.style.transform = "translate3d(" + targetX + "px,0,0)";
         }
+        followIndicator(targetX);
+        if (typeof then === "function") then();
       };
-      const onEnd = (ev) => {
-        if (ev && ev.target !== track) return;
-        if (ev && ev.propertyName && ev.propertyName !== "transform") return;
-        finish();
-      };
+      let failSafe = 0;
       if (!track) { snapping = false; tabAnimating = false; if (typeof then === "function") then(); return; }
       if (reduceMotion()) {
-        track.style.transition = "none";
-        track.style.transform = "translate3d(" + targetX + "px,0,0)";
         finish();
         return;
       }
-      let failSafe = setTimeout(finish, TAB_SWIPE_SNAP_MS + 80);
-      track.addEventListener("transitionend", onEnd);
-      track.style.transition = "transform " + TAB_SWIPE_SNAP_MS + "ms cubic-bezier(0.22, 1, 0.36, 1)";
-      track.style.transform = "translate3d(" + targetX + "px,0,0)";
-      if (indicator) {
-        const dest = (targetX === 0 || !attachedDir) ? startIndex : startIndex + (targetX < 0 ? 1 : -1);
-        indicator.style.transition = "transform " + TAB_SWIPE_SNAP_MS + "ms cubic-bezier(0.22, 1, 0.36, 1)";
-        indicator.style.transform = "translate3d(" + (dest * 100) + "%,0,0)";
-      }
+      failSafe = setTimeout(finish, TAB_SWIPE_SNAP_MS + 80);
+      const t0 = performance.now();
+      const step = (now) => {
+        if (finished) return;
+        const u = Math.min(1, (now - t0) / TAB_SWIPE_SNAP_MS);
+        const e = swipeEase(u);
+        const x = startPageX + (targetX - startPageX) * e;
+        pendingX = x;
+        if (track) {
+          track.style.transition = "none";
+          track.style.transform = "translate3d(" + x + "px,0,0)";
+        }
+        followIndicator(x);
+        if (u < 1) raf = requestAnimationFrame(step);
+        else finish();
+      };
+      raf = requestAnimationFrame(step);
     };
 
     const commitSwipe = (next) => {
-      if (attachedDir) pendingX = -attachedDir * width;
       snapTo(-attachedDir * width, () => {
         teardownStage(true);
-        indicator = null;
         applyTab(next);
         renderHeader();
-        renderTabBar();
-        syncChrome();
+        /* animate:false — do not rebuild the indicator or replay the slide. */
+        renderTabBar({ animate: false });
+        const bar = tabbarEl();
+        if (bar) bar.classList.remove("swiping");
+        indicator = null;
+        tabSlots = null;
         const c = contentEl();
         if (c) c.scrollTop = 0;
         tabAnimating = false;
@@ -1409,6 +1530,8 @@
       startY = e.clientY;
       width = rect.width || 390;
       tracking = true;
+      const geo = cacheTabSlots(tabbarEl());
+      if (geo) { tabSlots = geo.slots; tabBaseW = geo.baseW; }
       requestAnimationFrame(() => {
         if (!tracking) return;
         warmup(1);
@@ -1433,8 +1556,16 @@
         try { app.setPointerCapture(e.pointerId); } catch (err) {}
         startIndex = TAB_ORDER.indexOf(view);
         const bar = tabbarEl();
+        if (bar) bar.classList.add("swiping");
         indicator = bar && bar.querySelector(".tab-indicator");
-        if (indicator) indicator.style.transition = "none";
+        if (indicator) {
+          indicator.style.transition = "none";
+          indicator.style.willChange = "transform";
+        }
+        if (!tabSlots || !tabSlots.length) {
+          const geo = cacheTabSlots(bar);
+          if (geo) { tabSlots = geo.slots; tabBaseW = geo.baseW; }
+        }
         ensureStage();
         attachNeighbour(x < 0 ? 1 : -1);
       }
