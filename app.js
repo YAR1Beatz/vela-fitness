@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "33";
-  const VELA_CACHE = "vela-v33";
+  const VELA_VERSION = "34";
+  const VELA_CACHE = "vela-v34";
 
   let view = "home";
   let tab = "home";
@@ -1020,20 +1020,57 @@
     D().saveNow();
   }
 
-  function switchTab(next) {
+  let tabAnimating = false;
+
+  function reduceMotion() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  function switchTab(next, opts) {
     if (!next) return;
-    haptic();
-    tab = next;
-    view = next;
-    programWeek = null;
-    reviewWorkout = null;
-    activeWorkoutId = null;
-    editing = null;
-    workoutEditMode = false;
-    persistTab();
-    closeSheet();
-    render();
-    contentEl().scrollTop = 0;
+    if (tabAnimating) return;
+    const dir = opts && opts.dir;
+    const animate = dir && !reduceMotion();
+    const apply = () => {
+      haptic();
+      tab = next;
+      view = next;
+      programWeek = null;
+      reviewWorkout = null;
+      activeWorkoutId = null;
+      editing = null;
+      workoutEditMode = false;
+      persistTab();
+      closeSheet();
+      render();
+      contentEl().scrollTop = 0;
+    };
+    if (!animate) {
+      apply();
+      return;
+    }
+    tabAnimating = true;
+    const outgoing = contentEl();
+    outgoing.style.transition = "transform 180ms ease, opacity 180ms ease";
+    outgoing.style.transform = `translateX(${dir > 0 ? "-24%" : "24%"})`;
+    outgoing.style.opacity = "0.35";
+    setTimeout(() => {
+      apply();
+      const incoming = contentEl();
+      incoming.style.transition = "none";
+      incoming.style.transform = `translateX(${dir > 0 ? "22%" : "-22%"})`;
+      incoming.style.opacity = "0.45";
+      void incoming.offsetWidth;
+      incoming.style.transition = "transform 240ms cubic-bezier(0.3, 0.7, 0.2, 1), opacity 220ms ease";
+      incoming.style.transform = "translateX(0)";
+      incoming.style.opacity = "1";
+      setTimeout(() => {
+        incoming.style.transition = "";
+        incoming.style.transform = "";
+        incoming.style.opacity = "";
+        tabAnimating = false;
+      }, 260);
+    }, 180);
   }
 
   function trackingOpen() {
@@ -1113,6 +1150,162 @@
     if (idx >= 0) bar.__tabIndex = idx;
     bar.setAttribute("data-testid", "tab-bar");
     syncChrome();
+  }
+
+  const TAB_ORDER = ["home", "program", "progress", "checkin", "settings"];
+  const TAB_SWIPE_EDGE = 28;
+
+  function tabSwipeAllowed() {
+    if (shouldHideTabBar()) return false;
+    if (keyboardOpen) return false;
+    /* Main tab roots only. Subpages (workout, food, a program week, review,
+       days setup) keep their own gestures: swipe-left already swaps an
+       exercise mid-workout, and leaving a session by accident would be rough. */
+    if (!TAB_ORDER.includes(view)) return false;
+    const sheets = overlaysEl() && overlaysEl().querySelector("[data-sheet-host] .overlay");
+    if (sheets) return false;
+    const rest = restOverlay();
+    if (rest && !rest.classList.contains("minimized")) return false;
+    if (document.querySelector(".home-dragging")) return false;
+    return true;
+  }
+
+  function tabSwipeIgnoreTarget(el) {
+    if (!el || !el.closest) return true;
+    /* Inputs, existing row-swipes, charts and horizontal scrollers win.
+       Ordinary buttons and cards (week tiles, workout tiles) still start a
+       tab swipe; a later click is swallowed if the pointer moved horizontally. */
+    if (el.closest("input, textarea, select, [data-drag-handle], .swipe-actions, .tabbar")) return true;
+    if (el.closest(".swipe-row, [data-swipe], [data-ex-block]")) return true;
+    if (el.closest("[data-testid='weight-chart'], .weight-svg, .weight-chart-wrap, .spark, .food-chart, input[type=range], .slider")) return true;
+    if (el.closest(".chip-row, .food-quick-row, .food-tabs")) return true;
+    let n = el;
+    const root = contentEl();
+    while (n && n !== root && n !== document.body) {
+      const style = window.getComputedStyle(n);
+      const ox = style.overflowX;
+      if ((ox === "auto" || ox === "scroll") && n.scrollWidth > n.clientWidth + 4) return true;
+      n = n.parentElement;
+    }
+    return false;
+  }
+
+  function neighbourTab(dir) {
+    const idx = TAB_ORDER.indexOf(view);
+    if (idx < 0) return null;
+    const next = idx + dir;
+    if (next < 0 || next >= TAB_ORDER.length) return null;
+    return TAB_ORDER[next];
+  }
+
+  function bindTabSwipe() {
+    const app = document.getElementById("app");
+    if (!app || app.dataset.tabSwipe) return;
+    app.dataset.tabSwipe = "1";
+    let startX = 0, startY = 0, startLeft = 0, tracking = false, decided = false, horizontal = false, dx = 0, pointerId = null, swallowClick = false;
+    app.addEventListener("click", (e) => {
+      if (!swallowClick) return;
+      swallowClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+    const resetFollow = () => {
+      const c = contentEl();
+      if (c) {
+        c.style.transition = "";
+        c.style.transform = "";
+        c.style.opacity = "";
+      }
+      const bar = tabbarEl();
+      const ind = bar && bar.querySelector(".tab-indicator");
+      const idx = TAB_ORDER.indexOf(view);
+      if (ind && idx >= 0) {
+        ind.style.transition = "";
+        ind.style.setProperty("--tab-index", String(idx));
+      }
+    };
+    app.addEventListener("pointerdown", (e) => {
+      tracking = false;
+      decided = false;
+      horizontal = false;
+      dx = 0;
+      pointerId = null;
+      if (e.button && e.button !== 0) return;
+      if (!tabSwipeAllowed()) return;
+      if (tabAnimating) return;
+      const rect = app.getBoundingClientRect();
+      startLeft = e.clientX - rect.left;
+      if (startLeft < TAB_SWIPE_EDGE) return; /* leave iOS edge back-swipe alone */
+      if (tabSwipeIgnoreTarget(e.target)) return;
+      startX = e.clientX;
+      startY = e.clientY;
+      tracking = true;
+    });
+    app.addEventListener("pointermove", (e) => {
+      if (!tracking) return;
+      const x = e.clientX - startX;
+      const y = e.clientY - startY;
+      if (!decided) {
+        if (Math.abs(x) + Math.abs(y) < 12) return;
+        decided = true;
+        horizontal = Math.abs(x) > Math.abs(y) * 1.15 && Math.abs(x) > 8;
+        if (!horizontal) { tracking = false; return; }
+        if (!tabSwipeAllowed()) { tracking = false; return; }
+        pointerId = e.pointerId;
+        try { app.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      if (!horizontal) return;
+      dx = x;
+      const dir = dx < 0 ? 1 : -1;
+      const hasNext = !!neighbourTab(dir);
+      const follow = hasNext ? dx : dx * 0.25;
+      const c = contentEl();
+      if (c) {
+        c.style.transition = "none";
+        c.style.transform = `translateX(${follow}px)`;
+        c.style.opacity = String(Math.max(0.55, 1 - Math.abs(follow) / 600));
+      }
+      const bar = tabbarEl();
+      const ind = bar && bar.querySelector(".tab-indicator");
+      if (ind && hasNext) {
+        const idx = TAB_ORDER.indexOf(view);
+        const width = (app.getBoundingClientRect().width) || 390;
+        const progress = Math.max(-1, Math.min(1, -follow / Math.max(160, width * 0.4)));
+        ind.style.transition = "none";
+        ind.style.setProperty("--tab-index", String(idx + progress));
+      }
+      e.preventDefault();
+    }, { passive: false });
+    const end = (e) => {
+      if (!tracking && !decided) return;
+      const wasHorizontal = horizontal && decided;
+      tracking = false;
+      decided = false;
+      horizontal = false;
+      if (pointerId != null) {
+        try { app.releasePointerCapture(pointerId); } catch (err) {}
+        pointerId = null;
+      }
+      if (!wasHorizontal) { resetFollow(); return; }
+      swallowClick = true;
+      const dir = dx < 0 ? 1 : -1;
+      const next = neighbourTab(dir);
+      if (next && Math.abs(dx) > 56) {
+        resetFollow();
+        switchTab(next, { dir });
+      } else {
+        const c = contentEl();
+        if (c) {
+          c.style.transition = "transform 200ms ease, opacity 200ms ease";
+          c.style.transform = "translateX(0)";
+          c.style.opacity = "1";
+          setTimeout(resetFollow, 220);
+        }
+      }
+      dx = 0;
+    };
+    app.addEventListener("pointerup", end);
+    app.addEventListener("pointercancel", end);
   }
 
   function sparkline(points) {
@@ -1617,7 +1810,7 @@
 
   function saveRest() {
     try {
-      if (restTimer) localStorage.setItem(REST_KEY, JSON.stringify({ endsAt: restTimer.endsAt, total: restTimer.total, next: restTimer.next, workoutId: restTimer.workoutId }));
+      if (restTimer) localStorage.setItem(REST_KEY, JSON.stringify({ endsAt: restTimer.endsAt, total: restTimer.total, next: restTimer.next, workoutId: restTimer.workoutId, minimized: !!restTimer.minimized }));
       else localStorage.removeItem(REST_KEY);
     } catch (e) {}
   }
@@ -1635,7 +1828,7 @@
   }
 
   function runRest(t) {
-    restTimer = { endsAt: t.endsAt, total: t.total, next: t.next || "", workoutId: t.workoutId || null, interval: null, remaining: 0 };
+    restTimer = { endsAt: t.endsAt, total: t.total, next: t.next || "", workoutId: t.workoutId || null, interval: null, remaining: 0, minimized: !!t.minimized };
     restTimer.remaining = restRemaining();
     saveRest();
     showRestSheet();
@@ -1662,6 +1855,10 @@
       sheet.classList.add("rest-done");
       const lbl = sheet.querySelector(".rest-lbl");
       if (lbl) lbl.textContent = "Rest done";
+      const miniTime = sheet.querySelector("[data-rest-clock-mini]");
+      const miniOf = sheet.querySelector("[data-rest-of-mini]");
+      if (miniTime) miniTime.textContent = "0:00";
+      if (miniOf) miniOf.textContent = "Done";
     }
     restTimer = null;
     saveRest();
@@ -1706,27 +1903,72 @@
     return `${m}:${String(r).padStart(2, "0")}`;
   }
 
-  function ringSvg(remaining, total) {
-    const r = 70;
+  function ringSvg(remaining, total, size) {
+    const s = size || 168;
+    const r = Math.round(s * 70 / 168);
+    const sw = s <= 48 ? 4 : 10;
+    const half = s / 2;
     const c = 2 * Math.PI * r;
     const t = total || 1;
     const frac = Math.max(0, Math.min(1, remaining / t));
     const dash = `${c * frac} ${c}`;
-    return `<svg width="168" height="168" viewBox="0 0 168 168" aria-hidden="true">
-      <circle cx="84" cy="84" r="${r}" fill="none" stroke="#1A3048" stroke-width="10"/>
-      <circle cx="84" cy="84" r="${r}" fill="none" stroke="#1EE0C8" stroke-width="10"
+    return `<svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">
+      <circle cx="${half}" cy="${half}" r="${r}" fill="none" stroke="#1A3048" stroke-width="${sw}"/>
+      <circle cx="${half}" cy="${half}" r="${r}" fill="none" stroke="#1EE0C8" stroke-width="${sw}"
         stroke-linecap="round" stroke-dasharray="${dash}" stroke-dashoffset="0"
-        transform="rotate(-90 84 84)"></circle>
+        transform="rotate(-90 ${half} ${half})"></circle>
     </svg>`;
+  }
+
+  let restScrollAnchor = 0;
+
+  function applyRestMiniSpace() {
+    const on = !!(restTimer && restTimer.minimized);
+    document.documentElement.style.setProperty("--rest-mini-space", on ? "var(--rest-mini-h)" : "0px");
+    const app = document.getElementById("app");
+    if (app) app.classList.toggle("rest-min", on);
+  }
+
+  function restOverlay() {
+    return overlaysEl().querySelector('[data-testid="rest-timer"]');
+  }
+
+  function minimizeRest() {
+    if (!restTimer || restTimer.minimized) return;
+    restTimer.minimized = true;
+    saveRest();
+    const el = restOverlay();
+    if (el) {
+      el.classList.add("minimized");
+      el.setAttribute("data-rest-minimized", "true");
+      const sheet = el.querySelector(".rest-sheet");
+      if (sheet) sheet.style.transform = "";
+    }
+    applyRestMiniSpace();
+  }
+
+  function expandRest() {
+    if (!restTimer || !restTimer.minimized) return;
+    restTimer.minimized = false;
+    restScrollAnchor = contentEl() ? contentEl().scrollTop : 0;
+    saveRest();
+    const el = restOverlay();
+    if (el) {
+      el.classList.remove("minimized");
+      el.removeAttribute("data-rest-minimized");
+    }
+    applyRestMiniSpace();
+    patchRest();
   }
 
   function showRestSheet() {
     ensureOverlayHost();
     const host = overlaysEl().querySelector("[data-rest-host]");
     const t = restTimer;
-    host.innerHTML = `<div class="overlay" data-overlay="rest" data-testid="rest-timer">
+    const mini = !!(t && t.minimized);
+    host.innerHTML = `<div class="overlay rest-overlay${mini ? " minimized" : ""}" data-overlay="rest" data-testid="rest-timer"${mini ? ' data-rest-minimized="true"' : ""}>
       <div class="sheet rest-sheet">
-        <div class="handle"></div>
+        <div class="handle" data-action="minimize-rest" data-testid="rest-handle" role="button" aria-label="Minimize rest timer"></div>
         <h2 class="rest-lbl">Rest</h2>
         <div class="ring-wrap">
           <div data-ring>${ringSvg(t.remaining, t.total)}</div>
@@ -1738,7 +1980,21 @@
         </div>
         <div class="next-set">${t.next ? esc(t.next).replace(" · ", " · <b>") + "</b>" : ""}</div>
       </div>
+      <div class="rest-mini" data-testid="rest-mini" data-action="expand-rest" role="button" tabindex="0" aria-label="Expand rest timer">
+        <div class="rest-mini-ring" data-ring-mini>${ringSvg(t.remaining, t.total, 36)}</div>
+        <div class="rest-mini-times">
+          <b data-rest-clock-mini>${formatClock(t.remaining)}</b>
+          <em data-rest-of-mini>of ${formatClock(t.total)}</em>
+        </div>
+        <div class="rest-mini-acts">
+          <button type="button" class="ghost" data-action="skip-rest">Skip</button>
+          <button type="button" class="pri" data-action="add-rest">+15s</button>
+        </div>
+      </div>
     </div>`;
+    restScrollAnchor = contentEl() ? contentEl().scrollTop : 0;
+    applyRestMiniSpace();
+    bindRestSheetDrag();
   }
 
   function patchRest() {
@@ -1746,19 +2002,83 @@
     const clock = overlaysEl().querySelector("[data-rest-clock]");
     const ring = overlaysEl().querySelector("[data-ring]");
     const of = overlaysEl().querySelector("[data-rest-of]");
-    if (clock) clock.textContent = formatClock(restTimer.remaining);
-    if (of) of.textContent = `of ${formatClock(restTimer.total)}`;
+    const clockMini = overlaysEl().querySelector("[data-rest-clock-mini]");
+    const ringMini = overlaysEl().querySelector("[data-ring-mini]");
+    const ofMini = overlaysEl().querySelector("[data-rest-of-mini]");
+    const time = formatClock(restTimer.remaining);
+    const ofTxt = `of ${formatClock(restTimer.total)}`;
+    if (clock) clock.textContent = time;
+    if (of) of.textContent = ofTxt;
     if (ring) ring.innerHTML = ringSvg(restTimer.remaining, restTimer.total);
+    if (clockMini) clockMini.textContent = time;
+    if (ofMini) ofMini.textContent = ofTxt;
+    if (ringMini) ringMini.innerHTML = ringSvg(restTimer.remaining, restTimer.total, 36);
   }
 
   function stopRest(close) {
     if (restTimer && restTimer.interval) clearInterval(restTimer.interval);
     restTimer = null;
     saveRest();
+    applyRestMiniSpace();
     if (close !== false) {
       const host = overlaysEl().querySelector("[data-rest-host]");
       if (host) host.innerHTML = "";
     }
+  }
+
+  function bindRestSheetDrag() {
+    const overlay = restOverlay();
+    if (!overlay) return;
+    const sheet = overlay.querySelector(".rest-sheet");
+    const handle = overlay.querySelector("[data-testid=rest-handle]");
+    if (!sheet || !handle) return;
+    let startY = 0, tracking = false, dragging = false;
+    const onDown = (e) => {
+      if (overlay.classList.contains("minimized")) return;
+      if (e.button && e.button !== 0) return;
+      startY = e.clientY;
+      tracking = true;
+      dragging = false;
+    };
+    const onMove = (e) => {
+      if (!tracking) return;
+      const dy = e.clientY - startY;
+      if (!dragging) {
+        if (Math.abs(dy) < 8) return;
+        if (dy < 0) { tracking = false; return; }
+        dragging = true;
+        try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+        sheet.style.transition = "none";
+      }
+      sheet.style.transform = `translateY(${Math.max(0, dy)}px)`;
+      e.preventDefault();
+    };
+    const onEnd = () => {
+      if (!tracking) return;
+      tracking = false;
+      const dy = sheet.style.transform ? (parseFloat(sheet.style.transform.replace(/[^0-9.-]/g, "")) || 0) : 0;
+      sheet.style.transition = "";
+      if (dragging && dy > 48) {
+        sheet.style.transform = "";
+        minimizeRest();
+      } else {
+        sheet.style.transform = "";
+      }
+      dragging = false;
+    };
+    handle.addEventListener("pointerdown", onDown);
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("pointerup", onEnd);
+    handle.addEventListener("pointercancel", onEnd);
+  }
+
+  function onWorkoutScrollForRest() {
+    if (!restTimer || restTimer.minimized) return;
+    if (view !== "workout") return;
+    const c = contentEl();
+    if (!c) return;
+    if (Math.abs(c.scrollTop - restScrollAnchor) < 24) return;
+    minimizeRest();
   }
 
   function ensureOverlayHost() {
@@ -3025,8 +3345,11 @@
   function onClick(e) {
     const btn = e.target.closest("[data-action]");
     if (!btn) {
-      if (e.target.closest(".overlay") && !e.target.closest(".sheet, .dialog, .rest-sheet")) {
-        if (e.target.closest("[data-overlay=rest]")) return;
+      if (e.target.closest("[data-overlay=rest]") && !e.target.closest(".rest-sheet, .rest-mini")) {
+        minimizeRest();
+        return;
+      }
+      if (e.target.closest(".overlay") && !e.target.closest(".sheet, .dialog, .rest-sheet, .rest-mini")) {
         closeSheet();
       }
       return;
@@ -3244,6 +3567,8 @@
       return;
     }
     if (action === "skip-rest") { stopRest(true); return; }
+    if (action === "minimize-rest") { minimizeRest(); return; }
+    if (action === "expand-rest") { expandRest(); return; }
     if (action === "add-rest") {
       if (restTimer) {
         restTimer.endsAt += 15000;
@@ -3346,6 +3671,8 @@
     document.addEventListener("touchmove", (event) => {
       if (event.touches && event.touches.length > 1) event.preventDefault();
     }, { passive: false });
+    contentEl().addEventListener("scroll", onWorkoutScrollForRest, { passive: true });
+    bindTabSwipe();
     syncShellViewport();
     window.addEventListener("resize", syncShellViewport);
     window.addEventListener("orientationchange", syncShellViewport);
