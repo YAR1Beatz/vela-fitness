@@ -50,6 +50,8 @@
   --tabbar-space: var(--tabbar-reserve);
   --app-height: 100%;
   --viewport-bottom-shift: 0px;
+  --rest-mini-h: 72px;
+  --rest-mini-space: 0px;
 }
 
 * {
@@ -201,7 +203,7 @@ input, textarea, select {
   min-height: 0;
   min-width: 0;
 }
-.content.has-footer { padding-bottom: 16px; }
+.content.has-footer { padding-bottom: calc(16px + var(--rest-mini-space)); }
 
 .footer {
   flex: 0 0 auto;
@@ -614,6 +616,15 @@ input, textarea, select {
 .field input::placeholder { color: var(--faint); opacity: 0.7; }
 
 /* Sheets / overlays */
+#overlays {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+#overlays .overlay {
+  pointer-events: auto;
+}
 .overlay {
   position: absolute;
   inset: 0;
@@ -647,6 +658,16 @@ input, textarea, select {
   background: var(--border);
   margin: 0 auto 12px;
   flex: 0 0 auto;
+  position: relative;
+}
+.rest-sheet .handle {
+  touch-action: none;
+  cursor: pointer;
+}
+.rest-sheet .handle::before {
+  content: "";
+  position: absolute;
+  inset: -14px -48px;
 }
 .sheet h2 {
   font-size: 18px;
@@ -749,6 +770,92 @@ input, textarea, select {
 .rest-acts .pri { background: var(--accent); color: var(--accent-ink); }
 .next-set { margin-top: 12px; text-align: center; font-size: 13px; color: var(--muted); }
 .next-set b { color: var(--text); font-weight: 650; }
+
+/* v34: minimizable rest timer */
+.rest-sheet {
+  transition: transform 280ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  will-change: transform;
+}
+.rest-overlay {
+  transition: background 200ms ease;
+}
+.rest-overlay.minimized {
+  background: transparent;
+  pointer-events: none;
+  justify-content: flex-end;
+}
+.rest-overlay.minimized .rest-sheet {
+  display: none;
+}
+.rest-mini {
+  display: none;
+}
+.rest-overlay.minimized .rest-mini {
+  display: flex;
+  pointer-events: auto;
+  position: absolute;
+  left: max(16px, var(--safe-left));
+  right: max(16px, var(--safe-right));
+  bottom: calc(var(--tabbar-space) + 68px + 8px + var(--viewport-bottom-shift, 0px));
+  align-items: center;
+  gap: 10px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 8px 8px 8px 10px;
+  box-shadow: 0 12px 28px rgba(0, 8, 20, 0.45);
+  min-height: 56px;
+}
+.rest-mini-ring {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+}
+.rest-mini-times {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.rest-mini-times b {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  font-family: Outfit, Geist, sans-serif;
+}
+.rest-mini-times em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 560;
+  color: var(--muted);
+}
+.rest-mini-acts {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.rest-mini-acts button {
+  height: 36px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 0 12px;
+}
+.rest-mini-acts .ghost {
+  border: 1.4px solid var(--border);
+  color: var(--text);
+}
+.rest-mini-acts .pri {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.rest-overlay.rest-done .rest-mini-times em { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  .rest-sheet { transition: none; }
+}
 
 /* History */
 .hist-item {
