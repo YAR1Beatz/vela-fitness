@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "38";
-  const VELA_CACHE = "vela-v38";
+  const VELA_VERSION = "39";
+  const VELA_CACHE = "vela-v39";
 
   let view = "home";
   let tab = "home";
@@ -61,6 +61,15 @@
 
   let contentOverride = null;
   let tabPreviewing = false;
+  /* v39: persistent tab panes. dataRev bumps on every data change so a pane
+     knows when its (already mounted) DOM is stale. */
+  const ROOT_VIEWS = ["home", "program", "progress", "checkin", "settings"];
+  const PANE_HEADER_VIEWS = ["home", "progress", "checkin", "settings"];
+  let dataRev = 0;
+  let deckEl = null;
+  let trackEl = null;
+  const panes = Object.create(null);
+  let tabGesture = false;
   const headerEl = () => document.getElementById("header");
   const contentEl = () => contentOverride || document.getElementById("content");
   const footerEl = () => document.getElementById("footer");
@@ -165,7 +174,7 @@
 
   function renderHeader() {
     const w = activeWorkout() || reviewWorkout;
-    if (isProgramRoot()) {
+    if (ROOT_VIEWS.includes(view)) {
       headerEl().classList.add("hidden");
       headerEl().innerHTML = "";
       return;
@@ -1029,7 +1038,8 @@
     return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
-  function applyTab(next) {
+  let deferredSave = 0;
+  function applyTab(next, opts) {
     haptic();
     tab = next;
     view = next;
@@ -1038,7 +1048,14 @@
     activeWorkoutId = null;
     editing = null;
     workoutEditMode = false;
-    persistTab();
+    if (opts && opts.deferSave) {
+      /* Don't serialise the whole state inside the tap/commit frame. */
+      D().get().uiTab = tab;
+      clearTimeout(deferredSave);
+      deferredSave = setTimeout(() => D().saveNow(), 600);
+    } else {
+      persistTab();
+    }
     closeSheet();
   }
 
@@ -1084,7 +1101,7 @@
     const app = document.getElementById("app");
     const content = contentEl();
     const header = headerEl();
-    if (!app || !content || !dir || reduceMotion() || tabAnimating || content.closest(".tab-swipe-viewport")) {
+    if (!app || !content || !dir || reduceMotion() || tabAnimating) {
       paint();
       return;
     }
@@ -1097,6 +1114,10 @@
     if (hdr) hdr.removeAttribute("id");
     body.removeAttribute("id");
     body.removeAttribute("data-tab-swipe");
+    body.classList.remove("deck-pane");
+    body.removeAttribute("inert");
+    body.removeAttribute("data-pane");
+    body.removeAttribute("data-i");
     const yOut = content.scrollTop;
     if (hdr) ghost.appendChild(hdr);
     ghost.appendChild(body);
@@ -1169,16 +1190,187 @@
     else runPageTransition(dir, paint);
   }
 
+  /* ---------- v39: persistent tab panes ---------- */
+  const paneIndex = (el) => (el && Number(el.dataset.i)) || 0;
+  const setTrack = (basePct, px) => {
+    if (trackEl) trackEl.style.transform = "translate3d(calc(" + basePct + "% + " + (px || 0) + "px),0,0)";
+  };
+  const setTrackIdx = (i) => {
+    if (trackEl) trackEl.style.transform = "translate3d(" + (-i * 100) + "%,0,0)";
+  };
+
+  function paneHeaderHtml(id) {
+    const subLbl = id === "progress" ? "Progress" : id === "checkin" ? "Check-in" : id === "settings" ? "Settings" : "";
+    const sub = subLbl
+      ? `<div class="sub">${subLbl}</div>`
+      : `<div class="sub" data-testid="week-label">${esc(D().weekLabel())}</div>`;
+    return `<div class="pane-header" data-pane-header><div class="header-row"><span class="icon-btn" aria-hidden="true"></span><div class="brand"><div class="word">${ICONS.logo}VELA</div>${sub}</div><button class="icon-btn" type="button" data-action="settings" aria-label="Settings">${ICONS.gear}</button></div></div><div class="pane-header-gap" aria-hidden="true"></div>`;
+  }
+
+  function mountPaneHeader(pane, id) {
+    pane.classList.remove("has-pane-header");
+    if (!pane || !PANE_HEADER_VIEWS.includes(id)) return;
+    pane.classList.add("has-pane-header");
+    pane.insertAdjacentHTML("afterbegin", paneHeaderHtml(id));
+  }
+
+  function setupDeck() {
+    deckEl = document.getElementById("deck");
+    trackEl = document.getElementById("deck-track");
+    const first = document.getElementById("content");
+    const rootId = ROOT_VIEWS.includes(view) ? view : (ROOT_VIEWS.includes(tab) ? tab : "home");
+    first.dataset.pane = rootId;
+    first.dataset.i = String(ROOT_VIEWS.indexOf(rootId));
+    first.addEventListener("scroll", onWorkoutScrollForRest, { passive: true });
+    panes[rootId] = first;
+    setTrackIdx(paneIndex(first));
+    try { D().onChange(() => { dataRev++; }); } catch (err) {}
+  }
+
+  function getPane(id) {
+    if (panes[id]) return panes[id];
+    const el = document.createElement("main");
+    el.className = "content deck-pane";
+    el.dataset.pane = id;
+    el.dataset.i = String(ROOT_VIEWS.indexOf(id));
+    el.setAttribute("inert", "");
+    el.setAttribute("aria-hidden", "true");
+    el.addEventListener("scroll", onWorkoutScrollForRest, { passive: true });
+    trackEl.appendChild(el);
+    panes[id] = el;
+    return el;
+  }
+
+  /* Make `id`'s pane the live one (owns #content). Only swaps attributes;
+     nothing is moved in the DOM, so no scroll offset is ever reset. */
+  function activatePane(id, opts) {
+    const p = getPane(id);
+    const cur = document.getElementById("content");
+    if (cur === p) return p;
+    if (cur) {
+      cur.removeAttribute("id");
+      cur.setAttribute("inert", "");
+      cur.setAttribute("aria-hidden", "true");
+    }
+    p.id = "content";
+    p.removeAttribute("inert");
+    p.removeAttribute("aria-hidden");
+    if (!opts || opts.track !== false) setTrackIdx(paneIndex(p));
+    return p;
+  }
+
+  function setPaneScroll(p, y) {
+    const prev = p.style.scrollBehavior;
+    p.style.scrollBehavior = "auto";
+    p.scrollTop = y;
+    p.style.scrollBehavior = prev;
+  }
+
+  const paneFresh = (p, id) => p.__key === id && p.__rev === dataRev;
+
+  /* Re-render a mounted pane only if its data changed (or it holds a subpage).
+     Keeps its own scroll offset across the re-render. Normally a no-op. */
+  function refreshPane(id) {
+    const p = getPane(id);
+    if (paneFresh(p, id)) return p;
+    const y = p.__key === id ? p.scrollTop : (pageScroll[id] || 0);
+    paintTabView(id, p);
+    if (y) setPaneScroll(p, y);
+    window.__velaPaneRefreshes = (window.__velaPaneRefreshes || 0) + 1;
+    (window.__velaPaneLog = (window.__velaPaneLog || []).slice(-50)).push(id + "@" + dataRev);
+    return p;
+  }
+
+  let warmTimer = 0;
+  function scheduleWarm() {
+    clearTimeout(warmTimer);
+    warmTimer = setTimeout(() => {
+      if (tabAnimating || tabGesture) { scheduleWarm(); return; }
+      if (!ROOT_VIEWS.includes(view)) return;
+      const cur = document.getElementById("content");
+      if (!cur) return;
+      const i = paneIndex(cur);
+      [i + 1, i - 1].forEach((j, n) => {
+        const id = ROOT_VIEWS[j];
+        if (!id) return;
+        const run = () => {
+          if (tabAnimating || tabGesture) return;
+          const p = refreshPane(id);
+          /* decode the hero photo now, not at the first frame of the slide */
+          p.querySelectorAll("img").forEach((im, k) => { if (k < 3 && im.decode) im.decode().catch(() => {}); });
+        };
+        if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 900 + n * 400 });
+        else setTimeout(run, 60 + n * 120);
+      });
+    }, 250);
+  }
+
+  let trackRaf = 0;
+  function cancelTrackAnim() {
+    if (trackRaf) { cancelAnimationFrame(trackRaf); trackRaf = 0; }
+  }
+
+  /* One engine for tap + swipe release: rAF, translate3d only, same 220ms
+     ease-out as the indicator. baseIdx = pane the track rests on. */
+  function animateTrack(baseIdx, fromPx, toPx, onFrame, then) {
+    cancelTrackAnim();
+    let done = false;
+    let guard = 0;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(guard);
+      cancelTrackAnim();
+      if (typeof then === "function") then();
+    };
+    if (reduceMotion()) { finish(); return; }
+    guard = setTimeout(finish, TAB_SWIPE_SNAP_MS + 500);
+    const t0 = performance.now();
+    const step = (now) => {
+      if (done) return;
+      const u = Math.max(0, Math.min(1, (now - t0) / TAB_SWIPE_SNAP_MS));
+      const x = fromPx + (toPx - fromPx) * swipeEase(u);
+      setTrack(-baseIdx * 100, x);
+      if (onFrame) onFrame(x);
+      if (u < 1) trackRaf = requestAnimationFrame(step);
+      else finish();
+    };
+    trackRaf = requestAnimationFrame(step);
+  }
+
   function switchTab(next) {
-    if (!next) return;
-    if (tabAnimating) return;
-    const from = view;
+    if (!next || tabAnimating) return;
+    const cur = document.getElementById("content");
+    const curId = cur && cur.dataset.pane;
+    if (view === next && curId === next) return;
+    if (reduceMotion() || !trackEl || curId === next || !ROOT_VIEWS.includes(next)) {
+      savePageScroll();
+      applyTab(next);
+      showPage({ dir: 0, scroll: "restore" });
+      return;
+    }
     savePageScroll();
-    applyTab(next);
-    const a = TAB_ORDER.indexOf(from);
-    const b = TAB_ORDER.indexOf(next);
-    const dir = (a < 0 || b < 0 || a === b) ? 0 : (b > a ? 1 : -1);
-    showPage({ dir, scroll: "restore" });
+    const nextPane = refreshPane(next);          /* no-op when warm */
+    const a = paneIndex(cur);
+    const b = paneIndex(nextPane);
+    const dir = b > a ? 1 : -1;
+    const w = (deckEl && deckEl.clientWidth) || 390;
+    tabAnimating = true;
+    applyTab(next, { deferSave: true });
+    activatePane(next, { track: false });
+    renderHeader();
+    renderTabBar();
+    /* Non-adjacent tap: park the target right next to the current pane so
+       the slide is always one page wide (no whoosh through other tabs). */
+    if (Math.abs(b - a) > 1) nextPane.style.left = ((a + dir) * 100) + "%";
+    trackEl.style.willChange = "transform";
+    animateTrack(a, 0, -dir * w, null, () => {
+      nextPane.style.left = "";
+      setTrackIdx(b);
+      trackEl.style.willChange = "";
+      tabAnimating = false;
+      scheduleWarm();
+    });
   }
 
   function trackingOpen() {
@@ -1415,7 +1607,7 @@
     tabPreviewing = true;
     contentOverride = target;
     view = tabId;
-    target.classList.remove("flush", "has-footer");
+    target.classList.remove("flush", "has-footer", "has-pane-header");
     try {
       if (tabId === "program") renderProgram();
       else if (tabId === "progress") renderProgress();
@@ -1425,11 +1617,14 @@
         renderHome();
         bindSwipeWorkouts();
       }
+      mountPaneHeader(target, tabId);
     } finally {
       view = prevView;
       contentOverride = prevOverride;
       tabPreviewing = false;
     }
+    target.__key = tabId;
+    target.__rev = dataRev;
   }
 
   function bindTabSwipe() {
@@ -1440,10 +1635,9 @@
     let tracking = false, decided = false, horizontal = false;
     let dx = 0, pointerId = null, swallowClick = false;
     let width = 390, pendingX = 0, raf = 0;
-    let viewport = null, track = null, preview = null, attachedDir = 0;
+    let curIdx = 0, attachedDir = 0;
     let indicator = null, startIndex = 0, snapping = false;
     let tabSlots = null, tabBaseW = 1;
-    const warm = Object.create(null);
 
     app.addEventListener("click", (e) => {
       if (!swallowClick) return;
@@ -1472,22 +1666,13 @@
 
     const applyFrame = () => {
       raf = 0;
-      if (!track) return;
-      const x = pendingX;
-      track.style.transform = "translate3d(" + x + "px,0,0)";
-      followIndicator(x);
+      setTrack(-curIdx * 100, pendingX);
+      followIndicator(pendingX);
     };
 
     const queueFrame = (x) => {
       pendingX = x;
       if (!raf) raf = requestAnimationFrame(applyFrame);
-    };
-
-    const clearWarm = (keep) => {
-      Object.keys(warm).forEach((k) => {
-        if (warm[k] && warm[k] !== keep) warm[k].remove();
-        delete warm[k];
-      });
     };
 
     const restoreIndicator = () => {
@@ -1501,151 +1686,50 @@
       tabSlots = null;
     };
 
-    const teardownStage = (promotePreview) => {
-      cancelRaf();
-      const content = document.getElementById("content");
-      const vp = viewport || (content && content.closest && content.closest(".tab-swipe-viewport"));
-      if (!vp) {
-        viewport = null; track = null; preview = null; attachedDir = 0;
-        return;
-      }
-      const parent = vp.parentElement;
-      if (promotePreview && preview) {
-        const y = preview.scrollTop;
-        if (content && content !== preview) content.id = "";
-        preview.id = "content";
-        preview.classList.remove("tab-swipe-pane", "is-next");
-        preview.removeAttribute("aria-hidden");
-        preview.removeAttribute("data-tab-preview");
-        preview.style.transform = "";
-        preview.style.willChange = "";
-        preview.style.transition = "";
-        if (parent) parent.insertBefore(preview, vp);
-        preview.scrollTop = y;
-      } else if (content && parent) {
-        const y = content.scrollTop;
-        content.classList.remove("tab-swipe-pane");
-        content.style.transform = "";
-        content.style.willChange = "";
-        content.style.transition = "";
-        parent.insertBefore(content, vp);
-        content.scrollTop = y;
-      }
-      vp.remove();
-      viewport = null; track = null; preview = null; attachedDir = 0;
-    };
-
-    const ensureStage = () => {
-      const content = document.getElementById("content");
-      if (!content) return null;
-      if (viewport && track && viewport.isConnected) return viewport;
-      const y = content.scrollTop;
-      const parent = content.parentElement;
-      viewport = document.createElement("div");
-      viewport.className = "tab-swipe-viewport";
-      track = document.createElement("div");
-      track.className = "tab-swipe-track dragging";
-      parent.insertBefore(viewport, content);
-      viewport.appendChild(track);
-      track.appendChild(content);
-      content.classList.add("tab-swipe-pane");
-      content.scrollTop = y;
-      track.style.transform = "translate3d(0,0,0)";
-      track.style.willChange = "transform";
-      return viewport;
-    };
-
-    const warmup = (dir) => {
-      const id = neighbourTab(dir);
-      if (!id || warm[id]) return;
-      const pane = document.createElement("div");
-      pane.className = "content tab-swipe-pane is-next";
-      pane.setAttribute("data-tab-preview", id);
-      pane.setAttribute("aria-hidden", "true");
-      paintTabView(id, pane);
-      warm[id] = pane;
-    };
-
-    const attachNeighbour = (dir) => {
-      if (!dir || dir === attachedDir) return;
-      if (preview && preview.parentElement) preview.remove();
-      preview = null;
+    const endGesture = () => {
+      tabGesture = false;
       attachedDir = 0;
-      const next = neighbourTab(dir);
-      if (!next || !track) return;
-      let pane = warm[next];
-      if (pane) delete warm[next];
-      else {
-        pane = document.createElement("div");
-        pane.className = "content tab-swipe-pane is-next";
-        pane.setAttribute("data-tab-preview", next);
-        pane.setAttribute("aria-hidden", "true");
-        paintTabView(next, pane);
-      }
-      pane.style.transform = "translate3d(" + (dir * 100) + "%,0,0)";
-      track.appendChild(pane);
-      applyTabScroll(next, pane);
-      preview = pane;
-      attachedDir = dir;
+      if (trackEl) trackEl.style.willChange = "";
+    };
+
+    const ensureNeighbour = (dir) => {
+      const id = neighbourTab(dir);
+      if (id) refreshPane(id);   /* already mounted + fresh -> no work */
     };
 
     const snapTo = (targetX, then) => {
       snapping = true;
       tabAnimating = true;
       cancelRaf();
-      const startPageX = pendingX;
-      let finished = false;
-      const finish = () => {
-        if (finished) return;
-        finished = true;
-        clearTimeout(failSafe);
+      animateTrack(curIdx, pendingX, targetX, (x) => {
+        pendingX = x;
+        followIndicator(x);
+      }, () => {
         snapping = false;
         pendingX = targetX;
-        if (track) {
-          track.style.transition = "none";
-          track.style.transform = "translate3d(" + targetX + "px,0,0)";
-        }
         followIndicator(targetX);
         if (typeof then === "function") then();
-      };
-      let failSafe = 0;
-      if (!track) { snapping = false; tabAnimating = false; if (typeof then === "function") then(); return; }
-      if (reduceMotion()) {
-        finish();
-        return;
-      }
-      failSafe = setTimeout(finish, TAB_SWIPE_SNAP_MS + 80);
-      const t0 = performance.now();
-      const step = (now) => {
-        if (finished) return;
-        const u = Math.min(1, (now - t0) / TAB_SWIPE_SNAP_MS);
-        const e = swipeEase(u);
-        const x = startPageX + (targetX - startPageX) * e;
-        pendingX = x;
-        if (track) {
-          track.style.transition = "none";
-          track.style.transform = "translate3d(" + x + "px,0,0)";
-        }
-        followIndicator(x);
-        if (u < 1) raf = requestAnimationFrame(step);
-        else finish();
-      };
-      raf = requestAnimationFrame(step);
+      });
     };
 
-    const commitSwipe = (next) => {
-      snapTo(-attachedDir * width, () => {
-        teardownStage(true);
-        applyTab(next);
+    const commitSwipe = (next, dir) => {
+      const nextPane = getPane(next);
+      snapTo(-dir * width, () => {
+        /* All of this lands in ONE frame: swap which pane owns #content,
+           park the track on it (identical pixels), update chrome. No DOM is
+           moved, no pane is re-rendered, nothing is scrolled. */
+        applyTab(next, { deferSave: true });
+        activatePane(next, { track: false });
+        setTrackIdx(paneIndex(nextPane));
         renderHeader();
-        /* animate:false — do not rebuild the indicator or replay the slide. */
         renderTabBar({ animate: false });
         const bar = tabbarEl();
         if (bar) bar.classList.remove("swiping");
         indicator = null;
         tabSlots = null;
-        applyTabScroll(next);
+        endGesture();
         tabAnimating = false;
+        scheduleWarm();
       });
     };
 
@@ -1664,21 +1748,18 @@
       if (tabSwipeIgnoreTarget(e.target)) return;
       startX = e.clientX;
       startY = e.clientY;
-      width = rect.width || 390;
+      width = (deckEl && deckEl.clientWidth) || rect.width || 390;
+      curIdx = paneIndex(document.getElementById("content"));
       tracking = true;
-      saveTabScroll(view);
+      tabGesture = true;
+      savePageScroll(view);
       const geo = cacheTabSlots(tabbarEl());
       if (geo) { tabSlots = geo.slots; tabBaseW = geo.baseW; }
-      requestAnimationFrame(() => {
-        if (!tracking) return;
-        warmup(1);
-        warmup(-1);
-      });
     });
 
     /* pointermove stays non-passive so we can preventDefault after the
        direction lock; the handler only stores the x offset and rAF-batches
-       transform writes (no layout reads, no opacity). */
+       one transform write on the track (no layout reads, no DOM work). */
     app.addEventListener("pointermove", (e) => {
       if (!tracking) return;
       const x = e.clientX - startX;
@@ -1686,11 +1767,9 @@
       if (!decided) {
         if (Math.abs(x) < TAB_SWIPE_LOCK && Math.abs(y) < TAB_SWIPE_LOCK) return;
         decided = true;
-        /* Only lock as a tab swipe when the move is clearly horizontal, so a
-           mostly-vertical scroll is not hijacked. */
         horizontal = Math.abs(x) > Math.abs(y) * 1.2 && Math.abs(x) >= TAB_SWIPE_LOCK;
-        if (!horizontal) { tracking = false; clearWarm(); return; }
-        if (!tabSwipeAllowed() || tabAnimating || snapping) { tracking = false; horizontal = false; clearWarm(); return; }
+        if (!horizontal) { tracking = false; endGesture(); return; }
+        if (!tabSwipeAllowed() || tabAnimating || snapping) { tracking = false; horizontal = false; endGesture(); return; }
         pointerId = e.pointerId;
         try { app.setPointerCapture(e.pointerId); } catch (err) {}
         startIndex = TAB_ORDER.indexOf(view);
@@ -1705,13 +1784,14 @@
           const geo = cacheTabSlots(bar);
           if (geo) { tabSlots = geo.slots; tabBaseW = geo.baseW; }
         }
-        ensureStage();
-        attachNeighbour(x < 0 ? 1 : -1);
+        if (trackEl) trackEl.style.willChange = "transform";
+        attachedDir = x < 0 ? 1 : -1;
+        ensureNeighbour(attachedDir);
       }
       if (!horizontal) return;
       dx = x;
       const dir = dx < 0 ? 1 : (dx > 0 ? -1 : 0);
-      if (dir) attachNeighbour(dir);
+      if (dir && dir !== attachedDir) { attachedDir = dir; ensureNeighbour(dir); }
       const hasNext = !!neighbourTab(dir);
       queueFrame(hasNext ? dx : dx * 0.25);
       e.preventDefault();
@@ -1727,23 +1807,21 @@
         try { app.releasePointerCapture(pointerId); } catch (err) {}
         pointerId = null;
       }
-      clearWarm(preview);
       if (!wasHorizontal) {
-        if (viewport) teardownStage(false);
-        restoreIndicator();
+        if (indicator) restoreIndicator();
+        endGesture();
         return;
       }
       swallowClick = true;
       const dir = dx < 0 ? 1 : -1;
       const next = neighbourTab(dir);
       if (next && Math.abs(dx) > TAB_SWIPE_COMMIT) {
-        ensureStage();
-        attachNeighbour(dir);
-        commitSwipe(next);
+        attachedDir = dir;
+        commitSwipe(next, dir);
       } else {
         snapTo(0, () => {
-          teardownStage(false);
           restoreIndicator();
+          endGesture();
           tabAnimating = false;
         });
       }
@@ -2012,7 +2090,8 @@
     const ae = document.activeElement;
     const typing = ae && ae.matches && ae.matches("input[data-field], textarea[data-notes], [data-cin-weight], [data-cin-note], [data-cin-waist], [data-cin-chest], [data-cin-arms], [data-cin-thighs]");
     if (typing) return;
-    contentEl().classList.remove("flush");
+    if (!tabPreviewing && ROOT_VIEWS.includes(view)) activatePane(view, { track: true });
+    contentEl().classList.remove("flush", "has-pane-header");
     if (view !== "workout") contentEl().classList.remove("has-footer");
     renderHeader();
     renderTabBar();
@@ -2030,7 +2109,12 @@
       renderHome();
       bindSwipeWorkouts();
     }
+    const paneNow = contentEl();
+    if (ROOT_VIEWS.includes(view)) mountPaneHeader(paneNow, view);
+    paneNow.__key = view;
+    paneNow.__rev = dataRev;
     syncChrome();
+    if (ROOT_VIEWS.includes(view)) scheduleWarm();
   }
 
   function renderReviewWorkout() {
@@ -4128,7 +4212,7 @@
     document.addEventListener("touchmove", (event) => {
       if (event.touches && event.touches.length > 1) event.preventDefault();
     }, { passive: false });
-    contentEl().addEventListener("scroll", onWorkoutScrollForRest, { passive: true });
+    setupDeck();
     bindTabSwipe();
     syncShellViewport();
     window.addEventListener("resize", syncShellViewport);

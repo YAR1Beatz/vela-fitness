@@ -205,37 +205,52 @@ input, textarea, select {
 }
 .content.has-footer { padding-bottom: calc(16px + var(--rest-mini-space)); }
 
-/* v35: tab swipe uses a track of pre-rendered panes, moved with translate3d only. */
-.tab-swipe-viewport {
+/* v39: the five tab roots live side by side in one permanent track. Panes
+   are never re-parented or re-rendered on a tab switch, so each keeps its own
+   scroll offset; switching is only a transform on the track. The header for
+   each root lives inside its pane (sticky), so the deck geometry never changes
+   when moving between tabs (the old shared header toggled 0/114px -> content
+   jumped up on commit). */
+.deck {
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
   position: relative;
   overflow: hidden;
 }
-.tab-swipe-track {
+.deck-track {
   position: absolute;
   inset: 0;
   transform: translate3d(0, 0, 0);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
-.tab-swipe-track.dragging { will-change: transform; isolation: isolate; }
-.tab-swipe-pane {
+.deck-pane {
   position: absolute;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  overflow-x: hidden;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
+  flex: none;
   contain: layout paint;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
-.tab-swipe-pane.is-next { pointer-events: none; }
+.deck-pane[data-i="1"] { left: 100%; }
+.deck-pane[data-i="2"] { left: 200%; }
+.deck-pane[data-i="3"] { left: 300%; }
+.deck-pane[data-i="4"] { left: 400%; }
+
+.content.has-pane-header { padding-top: 0; }
+.pane-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  margin: 0 calc(-1 * max(var(--edge), var(--safe-right))) 0 calc(-1 * max(var(--edge), var(--safe-left)));
+  padding-top: var(--safe-top);
+  background: var(--bg);
+}
+.pane-header-gap { height: 16px; flex: none; }
 
 /* v38: drill-down / back. The outgoing page is frozen in a ghost layer; the
    incoming page is already at its target scroll (top, or restored) before
@@ -263,9 +278,6 @@ input, textarea, select {
 }
 @media (prefers-reduced-motion: reduce) {
   .page-ghost { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tab-swipe-track { transition: none !important; }
 }
 
 .footer {
