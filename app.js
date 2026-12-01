@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "37";
-  const VELA_CACHE = "vela-v37";
+  const VELA_VERSION = "38";
+  const VELA_CACHE = "vela-v38";
 
   let view = "home";
   let tab = "home";
@@ -1042,27 +1042,143 @@
     closeSheet();
   }
 
-  const tabScroll = Object.create(null);
+  const pageScroll = Object.create(null);
 
-  function saveTabScroll(id, el) {
-    if (!id || !TAB_ORDER.includes(id)) return;
-    const node = el || document.getElementById("content");
-    if (node) tabScroll[id] = node.scrollTop;
+  function pageKey(which) {
+    const v = which || view;
+    if (v === "program-week") return "program-week:" + String(programWeek || "");
+    if (v === "workout") return "workout:" + String(activeWorkoutId || "");
+    if (v === "review") return "review:" + String((reviewWorkout && (reviewWorkout.sessionId || reviewWorkout.id)) || "");
+    return v || "";
   }
 
-  function applyTabScroll(id, el) {
+  function savePageScroll(key, el) {
+    const k = key || pageKey();
+    const node = el || document.getElementById("content");
+    if (node && k) pageScroll[k] = node.scrollTop;
+  }
+
+  function applyPageScroll(key, el) {
     const node = el || document.getElementById("content");
     if (!node) return;
-    node.scrollTop = tabScroll[id] || 0;
+    const prev = node.style.scrollBehavior;
+    node.style.scrollBehavior = "auto";
+    node.scrollTop = pageScroll[key || pageKey()] || 0;
+    node.style.scrollBehavior = prev;
+  }
+
+  /* Back-compat aliases used by the v37 tab-swipe path. */
+  function saveTabScroll(id, el) { savePageScroll(id, el); }
+  function applyTabScroll(id, el) { applyPageScroll(id, el); }
+
+  function settlePageScroll(mode) {
+    const c = contentEl();
+    if (!c) return;
+    const prev = c.style.scrollBehavior;
+    c.style.scrollBehavior = "auto";
+    c.scrollTop = (mode === "restore") ? (pageScroll[pageKey()] || 0) : 0;
+    c.style.scrollBehavior = prev;
+  }
+
+  function runPageTransition(dir, paint) {
+    const app = document.getElementById("app");
+    const content = contentEl();
+    const header = headerEl();
+    if (!app || !content || !dir || reduceMotion() || tabAnimating || content.closest(".tab-swipe-viewport")) {
+      paint();
+      return;
+    }
+    tabAnimating = true;
+    const ghost = document.createElement("div");
+    ghost.className = "page-ghost";
+    ghost.setAttribute("aria-hidden", "true");
+    const hdr = header ? header.cloneNode(true) : null;
+    const body = content.cloneNode(true);
+    if (hdr) hdr.removeAttribute("id");
+    body.removeAttribute("id");
+    body.removeAttribute("data-tab-swipe");
+    const yOut = content.scrollTop;
+    if (hdr) ghost.appendChild(hdr);
+    ghost.appendChild(body);
+    const footer = footerEl();
+    if (footer && !footer.classList.contains("hidden")) {
+      const f = footer.cloneNode(true);
+      f.removeAttribute("id");
+      ghost.appendChild(f);
+    }
+    app.appendChild(ghost);
+    body.scrollTop = yOut;
+
+    paint();
+
+    const from = dir > 0 ? "18%" : "-18%";
+    const outTo = dir > 0 ? "-12%" : "12%";
+    const arm = (el) => {
+      if (!el) return;
+      el.style.willChange = "transform, opacity";
+      el.style.transition = "none";
+      el.style.transform = "translate3d(" + from + ",0,0)";
+      el.style.opacity = "0.4";
+    };
+    arm(header);
+    arm(content);
+    if (footer && !footer.classList.contains("hidden")) arm(footer);
+    ghost.style.transition = "none";
+    ghost.style.transform = "translate3d(0,0,0)";
+    ghost.style.opacity = "1";
+
+    const ease = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease";
+    const done = () => {
+      ghost.remove();
+      [header, content, footer].forEach((el) => {
+        if (!el) return;
+        el.style.transition = "";
+        el.style.transform = "";
+        el.style.opacity = "";
+        el.style.willChange = "";
+      });
+      tabAnimating = false;
+    };
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (header) { header.style.transition = ease; header.style.transform = "translate3d(0,0,0)"; header.style.opacity = "1"; }
+        content.style.transition = ease;
+        content.style.transform = "translate3d(0,0,0)";
+        content.style.opacity = "1";
+        if (footer && !footer.classList.contains("hidden")) {
+          footer.style.transition = ease;
+          footer.style.transform = "translate3d(0,0,0)";
+          footer.style.opacity = "1";
+        }
+        ghost.style.transition = ease;
+        ghost.style.transform = "translate3d(" + outTo + ",0,0)";
+        ghost.style.opacity = "0";
+        setTimeout(done, 260);
+      });
+    });
+  }
+
+  function showPage(opts) {
+    const dir = opts && opts.dir;
+    const scroll = (opts && opts.scroll) || "top";
+    const paint = () => {
+      render();
+      settlePageScroll(scroll);
+    };
+    if (!dir || reduceMotion()) paint();
+    else runPageTransition(dir, paint);
   }
 
   function switchTab(next) {
     if (!next) return;
     if (tabAnimating) return;
-    saveTabScroll(view);
+    const from = view;
+    savePageScroll();
     applyTab(next);
-    render();
-    applyTabScroll(next);
+    const a = TAB_ORDER.indexOf(from);
+    const b = TAB_ORDER.indexOf(next);
+    const dir = (a < 0 || b < 0 || a === b) ? 0 : (b > a ? 1 : -1);
+    showPage({ dir, scroll: "restore" });
   }
 
   function trackingOpen() {
@@ -1934,11 +2050,12 @@
   }
 
   function openDaysSetup(source) {
+    savePageScroll();
     daysSetupSource = source || "settings";
     view = "days-setup";
     editing = null;
     workoutEditMode = false;
-    render();
+    showPage({ dir: 1, scroll: "top" });
   }
 
   function renderDaysSetup() {
@@ -1978,13 +2095,13 @@
     }
     daysSetupSource = null;
     view = "home";
-    render();
+    showPage({ dir: -1, scroll: "restore" });
   }
 
   function cancelDaysSetup() {
     daysSetupSource = null;
     view = "home";
-    render();
+    showPage({ dir: -1, scroll: "restore" });
   }
 
   function patchChip(exIndex, setIndex) {
@@ -2623,12 +2740,12 @@
   }
 
   function openCheckIn() {
+    savePageScroll();
     tab = "checkin";
     view = "checkin";
     persistTab();
     closeSheet();
-    render();
-    contentEl().scrollTop = 0;
+    showPage({ dir: 1, scroll: "restore" });
   }
 
     function resizeCheckInPhoto(file, done) {
@@ -2683,10 +2800,11 @@
       photo: (photoEl && photoEl.dataset.ready) || null,
     });
     closeSheet();
+    savePageScroll();
     tab = "home";
     view = "home";
     persistTab();
-    render();
+    showPage({ dir: -1, scroll: "restore" });
     showToast("Check-in saved");
   }
 
@@ -3523,12 +3641,13 @@
       danger: false,
       onConfirm: () => {
         D().finishWorkout(w.id);
+        savePageScroll();
         view = returnView || "home";
         if (view === "program-week" && programWeek == null) view = "program";
         activeWorkoutId = null;
         editing = null;
         stopRest(true);
-        render();
+        showPage({ dir: -1, scroll: "restore" });
       },
     });
   }
@@ -3688,6 +3807,7 @@
     const setIndex = btn.dataset.set != null ? Number(btn.dataset.set) : null;
 
     if (action === "back") {
+      savePageScroll();
       editing = null;
       workoutEditMode = false;
       D().get().activeWorkoutId = null;
@@ -3698,36 +3818,43 @@
       view = returnView || "home";
       if (view === "program-week" && programWeek == null) view = "program";
       if (view === "home") tab = "home";
-      render();
+      showPage({ dir: -1, scroll: "restore" });
       return;
     }
     if (action === "switch-tab") { switchTab(btn.dataset.tab); return; }
     if (action === "home-move") { moveHomeBlock(btn.dataset.id, Number(btn.dataset.dir)); return; }
 
-    if (action === "food-back") { view = "home"; tab = "home"; render(); contentEl().scrollTop = 0; return; }
+    if (action === "food-back") {
+      savePageScroll();
+      view = "home";
+      tab = "home";
+      showPage({ dir: -1, scroll: "restore" });
+      return;
+    }
     if (action === "open-week") {
+      savePageScroll();
       programWeek = Number(btn.dataset.week) || 1;
       view = "program-week";
       tab = "program";
-      render();
-      contentEl().scrollTop = 0;
+      showPage({ dir: 1, scroll: "top" });
       return;
     }
     if (action === "program-back") {
+      savePageScroll();
       programWeek = null;
       view = "program";
       tab = "program";
-      render();
+      showPage({ dir: -1, scroll: "restore" });
       return;
     }
     if (action === "reset-cycle") { requestProgramReset(); return; }
     if (action === "open-review") {
+      savePageScroll();
       reviewWorkout = D().workoutFromSession(btn.dataset.session);
       returnView = "program-week";
       tab = "program";
       view = "review";
-      render();
-      contentEl().scrollTop = 0;
+      showPage({ dir: 1, scroll: "top" });
       return;
     }
     if (action === "open-progress-ex") {
@@ -3777,14 +3904,16 @@
       closeSheet();
       D().saveNow();
       if (view === "checkin" && !overlaysEl().querySelector(".sheet, .dialog")) {
+        savePageScroll();
         tab = "home";
         view = "home";
         persistTab();
-        render();
+        showPage({ dir: -1, scroll: "restore" });
       }
       return;
     }
     if (action === "open-workout") {
+      savePageScroll();
       activeWorkoutId = btn.dataset.id;
       D().get().activeWorkoutId = activeWorkoutId;
       D().startTimer(activeWorkoutId);
@@ -3795,9 +3924,8 @@
       editing = null;
       workoutEditMode = false;
       reviewWorkout = null;
-      render();
-      /* A workout always opens at its first exercise, even from a scrolled Home. */
-      contentEl().scrollTop = 0;
+      /* Workout opens already at the first exercise (scroll 0), with no visible scroll-up. */
+      showPage({ dir: 1, scroll: "top" });
       return;
     }
     if (action === "reset-timer") {
@@ -4053,10 +4181,10 @@
 
   function openFood() {
     closeSheet();
+    savePageScroll();
     view = "food";
     tab = "home";
-    render();
-    contentEl().scrollTop = 0;
+    showPage({ dir: 1, scroll: "top" });
   }
 
   window.VELA_APP = {

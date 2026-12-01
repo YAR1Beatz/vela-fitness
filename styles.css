@@ -236,6 +236,34 @@ input, textarea, select {
   -webkit-backface-visibility: hidden;
 }
 .tab-swipe-pane.is-next { pointer-events: none; }
+
+/* v38: drill-down / back. The outgoing page is frozen in a ghost layer; the
+   incoming page is already at its target scroll (top, or restored) before
+   the short slide+fade, so there is no visible scroll motion. */
+.page-ghost {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: var(--tabbar-space);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.page-ghost .header,
+.page-ghost .footer { flex: 0 0 auto; }
+.page-ghost .content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-ghost { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .tab-swipe-track { transition: none !important; }
 }
