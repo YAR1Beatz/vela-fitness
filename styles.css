@@ -205,6 +205,41 @@ input, textarea, select {
 }
 .content.has-footer { padding-bottom: calc(16px + var(--rest-mini-space)); }
 
+/* v35: tab swipe uses a track of pre-rendered panes, moved with translate3d only. */
+.tab-swipe-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+}
+.tab-swipe-track {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.tab-swipe-track.dragging { will-change: transform; }
+.tab-swipe-pane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  contain: layout paint;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.tab-swipe-pane.is-next { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tab-swipe-track { transition: none !important; }
+}
+
 .footer {
   flex: 0 0 auto;
   padding: 8px max(var(--edge), var(--safe-right)) 8px max(var(--edge), var(--safe-left));

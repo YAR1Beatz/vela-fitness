@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "34";
-  const VELA_CACHE = "vela-v34";
+  const VELA_VERSION = "35";
+  const VELA_CACHE = "vela-v35";
 
   let view = "home";
   let tab = "home";
@@ -59,8 +59,10 @@
     root.style.setProperty("--viewport-bottom-shift", `${shift}px`);
   }
 
+  let contentOverride = null;
+  let tabPreviewing = false;
   const headerEl = () => document.getElementById("header");
-  const contentEl = () => document.getElementById("content");
+  const contentEl = () => contentOverride || document.getElementById("content");
   const footerEl = () => document.getElementById("footer");
   const tabbarEl = () => document.getElementById("tabbar");
   const overlaysEl = () => document.getElementById("overlays");
@@ -216,6 +218,7 @@
   }
 
   function hideFooter() {
+    if (tabPreviewing) return;
     footerEl().classList.add("hidden");
     footerEl().innerHTML = "";
   }
@@ -1026,51 +1029,26 @@
     return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
-  function switchTab(next, opts) {
+  function applyTab(next) {
+    haptic();
+    tab = next;
+    view = next;
+    programWeek = null;
+    reviewWorkout = null;
+    activeWorkoutId = null;
+    editing = null;
+    workoutEditMode = false;
+    persistTab();
+    closeSheet();
+  }
+
+  function switchTab(next) {
     if (!next) return;
     if (tabAnimating) return;
-    const dir = opts && opts.dir;
-    const animate = dir && !reduceMotion();
-    const apply = () => {
-      haptic();
-      tab = next;
-      view = next;
-      programWeek = null;
-      reviewWorkout = null;
-      activeWorkoutId = null;
-      editing = null;
-      workoutEditMode = false;
-      persistTab();
-      closeSheet();
-      render();
-      contentEl().scrollTop = 0;
-    };
-    if (!animate) {
-      apply();
-      return;
-    }
-    tabAnimating = true;
-    const outgoing = contentEl();
-    outgoing.style.transition = "transform 180ms ease, opacity 180ms ease";
-    outgoing.style.transform = `translateX(${dir > 0 ? "-24%" : "24%"})`;
-    outgoing.style.opacity = "0.35";
-    setTimeout(() => {
-      apply();
-      const incoming = contentEl();
-      incoming.style.transition = "none";
-      incoming.style.transform = `translateX(${dir > 0 ? "22%" : "-22%"})`;
-      incoming.style.opacity = "0.45";
-      void incoming.offsetWidth;
-      incoming.style.transition = "transform 240ms cubic-bezier(0.3, 0.7, 0.2, 1), opacity 220ms ease";
-      incoming.style.transform = "translateX(0)";
-      incoming.style.opacity = "1";
-      setTimeout(() => {
-        incoming.style.transition = "";
-        incoming.style.transform = "";
-        incoming.style.opacity = "";
-        tabAnimating = false;
-      }, 260);
-    }, 180);
+    applyTab(next);
+    render();
+    const c = contentEl();
+    if (c) c.scrollTop = 0;
   }
 
   function trackingOpen() {
@@ -1198,32 +1176,222 @@
     return TAB_ORDER[next];
   }
 
+  const TAB_SWIPE_LOCK = 10;
+  const TAB_SWIPE_COMMIT = 56;
+  const TAB_SWIPE_SNAP_MS = 220;
+
+  function paintTabView(tabId, target) {
+    const prevView = view;
+    const prevOverride = contentOverride;
+    tabPreviewing = true;
+    contentOverride = target;
+    view = tabId;
+    target.classList.remove("flush", "has-footer");
+    try {
+      if (tabId === "program") renderProgram();
+      else if (tabId === "progress") renderProgress();
+      else if (tabId === "checkin") renderCheckInPage();
+      else if (tabId === "settings") renderSettingsPage();
+      else {
+        renderHome();
+        bindSwipeWorkouts();
+      }
+    } finally {
+      view = prevView;
+      contentOverride = prevOverride;
+      tabPreviewing = false;
+    }
+  }
+
   function bindTabSwipe() {
     const app = document.getElementById("app");
     if (!app || app.dataset.tabSwipe) return;
     app.dataset.tabSwipe = "1";
-    let startX = 0, startY = 0, startLeft = 0, tracking = false, decided = false, horizontal = false, dx = 0, pointerId = null, swallowClick = false;
+    let startX = 0, startY = 0, startLeft = 0;
+    let tracking = false, decided = false, horizontal = false;
+    let dx = 0, pointerId = null, swallowClick = false;
+    let width = 390, pendingX = 0, raf = 0;
+    let viewport = null, track = null, preview = null, attachedDir = 0;
+    let indicator = null, startIndex = 0, snapping = false;
+    const warm = Object.create(null);
+
     app.addEventListener("click", (e) => {
       if (!swallowClick) return;
       swallowClick = false;
       e.preventDefault();
       e.stopPropagation();
     }, true);
-    const resetFollow = () => {
-      const c = contentEl();
-      if (c) {
-        c.style.transition = "";
-        c.style.transform = "";
-        c.style.opacity = "";
+
+    const cancelRaf = () => {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    };
+
+    const applyFrame = () => {
+      raf = 0;
+      if (!track) return;
+      const x = pendingX;
+      track.style.transform = "translate3d(" + x + "px,0,0)";
+      if (indicator && attachedDir) {
+        const progress = Math.max(-1, Math.min(1, -x / Math.max(1, width)));
+        indicator.style.transform = "translate3d(" + ((startIndex + progress) * 100) + "%,0,0)";
       }
+    };
+
+    const queueFrame = (x) => {
+      pendingX = x;
+      if (!raf) raf = requestAnimationFrame(applyFrame);
+    };
+
+    const clearWarm = (keep) => {
+      Object.keys(warm).forEach((k) => {
+        if (warm[k] && warm[k] !== keep) warm[k].remove();
+        delete warm[k];
+      });
+    };
+
+    const restoreIndicator = () => {
       const bar = tabbarEl();
-      const ind = bar && bar.querySelector(".tab-indicator");
+      const ind = indicator || (bar && bar.querySelector(".tab-indicator"));
       const idx = TAB_ORDER.indexOf(view);
       if (ind && idx >= 0) {
         ind.style.transition = "";
+        ind.style.transform = "";
         ind.style.setProperty("--tab-index", String(idx));
       }
+      indicator = null;
     };
+
+    const teardownStage = (promotePreview) => {
+      cancelRaf();
+      const content = document.getElementById("content");
+      const vp = viewport || (content && content.closest && content.closest(".tab-swipe-viewport"));
+      if (!vp) {
+        viewport = null; track = null; preview = null; attachedDir = 0;
+        return;
+      }
+      const parent = vp.parentElement;
+      if (promotePreview && preview) {
+        if (content && content !== preview) content.id = "";
+        preview.id = "content";
+        preview.classList.remove("tab-swipe-pane", "is-next");
+        preview.removeAttribute("aria-hidden");
+        preview.removeAttribute("data-tab-preview");
+        preview.style.transform = "";
+        preview.style.willChange = "";
+        preview.style.transition = "";
+        if (parent) parent.insertBefore(preview, vp);
+      } else if (content && parent) {
+        content.classList.remove("tab-swipe-pane");
+        content.style.transform = "";
+        content.style.willChange = "";
+        content.style.transition = "";
+        parent.insertBefore(content, vp);
+      }
+      vp.remove();
+      viewport = null; track = null; preview = null; attachedDir = 0;
+    };
+
+    const ensureStage = () => {
+      const content = document.getElementById("content");
+      if (!content) return null;
+      if (viewport && track && viewport.isConnected) return viewport;
+      const parent = content.parentElement;
+      viewport = document.createElement("div");
+      viewport.className = "tab-swipe-viewport";
+      track = document.createElement("div");
+      track.className = "tab-swipe-track dragging";
+      parent.insertBefore(viewport, content);
+      viewport.appendChild(track);
+      track.appendChild(content);
+      content.classList.add("tab-swipe-pane");
+      track.style.transform = "translate3d(0,0,0)";
+      track.style.willChange = "transform";
+      return viewport;
+    };
+
+    const warmup = (dir) => {
+      const id = neighbourTab(dir);
+      if (!id || warm[id]) return;
+      const pane = document.createElement("div");
+      pane.className = "content tab-swipe-pane is-next";
+      pane.setAttribute("data-tab-preview", id);
+      pane.setAttribute("aria-hidden", "true");
+      paintTabView(id, pane);
+      warm[id] = pane;
+    };
+
+    const attachNeighbour = (dir) => {
+      if (!dir || dir === attachedDir) return;
+      if (preview && preview.parentElement) preview.remove();
+      preview = null;
+      attachedDir = 0;
+      const next = neighbourTab(dir);
+      if (!next || !track) return;
+      let pane = warm[next];
+      if (pane) delete warm[next];
+      else {
+        pane = document.createElement("div");
+        pane.className = "content tab-swipe-pane is-next";
+        pane.setAttribute("data-tab-preview", next);
+        pane.setAttribute("aria-hidden", "true");
+        paintTabView(next, pane);
+      }
+      pane.style.transform = "translate3d(" + (dir * 100) + "%,0,0)";
+      track.appendChild(pane);
+      preview = pane;
+      attachedDir = dir;
+    };
+
+    const snapTo = (targetX, then) => {
+      snapping = true;
+      tabAnimating = true;
+      cancelRaf();
+      const finish = () => {
+        if (track) track.removeEventListener("transitionend", onEnd);
+        clearTimeout(failSafe);
+        if (snapping) {
+          snapping = false;
+          if (typeof then === "function") then();
+        }
+      };
+      const onEnd = (ev) => {
+        if (ev && ev.target !== track) return;
+        if (ev && ev.propertyName && ev.propertyName !== "transform") return;
+        finish();
+      };
+      if (!track) { snapping = false; tabAnimating = false; if (typeof then === "function") then(); return; }
+      if (reduceMotion()) {
+        track.style.transition = "none";
+        track.style.transform = "translate3d(" + targetX + "px,0,0)";
+        finish();
+        return;
+      }
+      let failSafe = setTimeout(finish, TAB_SWIPE_SNAP_MS + 80);
+      track.addEventListener("transitionend", onEnd);
+      track.style.transition = "transform " + TAB_SWIPE_SNAP_MS + "ms cubic-bezier(0.22, 1, 0.36, 1)";
+      track.style.transform = "translate3d(" + targetX + "px,0,0)";
+      if (indicator) {
+        const dest = (targetX === 0 || !attachedDir) ? startIndex : startIndex + (targetX < 0 ? 1 : -1);
+        indicator.style.transition = "transform " + TAB_SWIPE_SNAP_MS + "ms cubic-bezier(0.22, 1, 0.36, 1)";
+        indicator.style.transform = "translate3d(" + (dest * 100) + "%,0,0)";
+      }
+    };
+
+    const commitSwipe = (next) => {
+      if (attachedDir) pendingX = -attachedDir * width;
+      snapTo(-attachedDir * width, () => {
+        teardownStage(true);
+        indicator = null;
+        applyTab(next);
+        renderHeader();
+        renderTabBar();
+        syncChrome();
+        const c = contentEl();
+        if (c) c.scrollTop = 0;
+        tabAnimating = false;
+      });
+    };
+
     app.addEventListener("pointerdown", (e) => {
       tracking = false;
       decided = false;
@@ -1232,51 +1400,54 @@
       pointerId = null;
       if (e.button && e.button !== 0) return;
       if (!tabSwipeAllowed()) return;
-      if (tabAnimating) return;
+      if (tabAnimating || snapping) return;
       const rect = app.getBoundingClientRect();
       startLeft = e.clientX - rect.left;
       if (startLeft < TAB_SWIPE_EDGE) return; /* leave iOS edge back-swipe alone */
       if (tabSwipeIgnoreTarget(e.target)) return;
       startX = e.clientX;
       startY = e.clientY;
+      width = rect.width || 390;
       tracking = true;
+      requestAnimationFrame(() => {
+        if (!tracking) return;
+        warmup(1);
+        warmup(-1);
+      });
     });
+
+    /* pointermove stays non-passive so we can preventDefault after the
+       direction lock; the handler only stores the x offset and rAF-batches
+       transform writes (no layout reads, no opacity). */
     app.addEventListener("pointermove", (e) => {
       if (!tracking) return;
       const x = e.clientX - startX;
       const y = e.clientY - startY;
       if (!decided) {
-        if (Math.abs(x) + Math.abs(y) < 12) return;
+        if (Math.abs(x) < TAB_SWIPE_LOCK && Math.abs(y) < TAB_SWIPE_LOCK) return;
         decided = true;
-        horizontal = Math.abs(x) > Math.abs(y) * 1.15 && Math.abs(x) > 8;
-        if (!horizontal) { tracking = false; return; }
-        if (!tabSwipeAllowed()) { tracking = false; return; }
+        horizontal = Math.abs(x) >= Math.abs(y) && Math.abs(x) >= TAB_SWIPE_LOCK;
+        if (!horizontal) { tracking = false; clearWarm(); return; }
+        if (!tabSwipeAllowed() || tabAnimating || snapping) { tracking = false; horizontal = false; clearWarm(); return; }
         pointerId = e.pointerId;
         try { app.setPointerCapture(e.pointerId); } catch (err) {}
+        startIndex = TAB_ORDER.indexOf(view);
+        const bar = tabbarEl();
+        indicator = bar && bar.querySelector(".tab-indicator");
+        if (indicator) indicator.style.transition = "none";
+        ensureStage();
+        attachNeighbour(x < 0 ? 1 : -1);
       }
       if (!horizontal) return;
       dx = x;
-      const dir = dx < 0 ? 1 : -1;
+      const dir = dx < 0 ? 1 : (dx > 0 ? -1 : 0);
+      if (dir) attachNeighbour(dir);
       const hasNext = !!neighbourTab(dir);
-      const follow = hasNext ? dx : dx * 0.25;
-      const c = contentEl();
-      if (c) {
-        c.style.transition = "none";
-        c.style.transform = `translateX(${follow}px)`;
-        c.style.opacity = String(Math.max(0.55, 1 - Math.abs(follow) / 600));
-      }
-      const bar = tabbarEl();
-      const ind = bar && bar.querySelector(".tab-indicator");
-      if (ind && hasNext) {
-        const idx = TAB_ORDER.indexOf(view);
-        const width = (app.getBoundingClientRect().width) || 390;
-        const progress = Math.max(-1, Math.min(1, -follow / Math.max(160, width * 0.4)));
-        ind.style.transition = "none";
-        ind.style.setProperty("--tab-index", String(idx + progress));
-      }
+      queueFrame(hasNext ? dx : dx * 0.25);
       e.preventDefault();
     }, { passive: false });
-    const end = (e) => {
+
+    const end = () => {
       if (!tracking && !decided) return;
       const wasHorizontal = horizontal && decided;
       tracking = false;
@@ -1286,21 +1457,25 @@
         try { app.releasePointerCapture(pointerId); } catch (err) {}
         pointerId = null;
       }
-      if (!wasHorizontal) { resetFollow(); return; }
+      clearWarm(preview);
+      if (!wasHorizontal) {
+        if (viewport) teardownStage(false);
+        restoreIndicator();
+        return;
+      }
       swallowClick = true;
       const dir = dx < 0 ? 1 : -1;
       const next = neighbourTab(dir);
-      if (next && Math.abs(dx) > 56) {
-        resetFollow();
-        switchTab(next, { dir });
+      if (next && Math.abs(dx) > TAB_SWIPE_COMMIT) {
+        ensureStage();
+        attachNeighbour(dir);
+        commitSwipe(next);
       } else {
-        const c = contentEl();
-        if (c) {
-          c.style.transition = "transform 200ms ease, opacity 200ms ease";
-          c.style.transform = "translateX(0)";
-          c.style.opacity = "1";
-          setTimeout(resetFollow, 220);
-        }
+        snapTo(0, () => {
+          teardownStage(false);
+          restoreIndicator();
+          tabAnimating = false;
+        });
       }
       dx = 0;
     };
