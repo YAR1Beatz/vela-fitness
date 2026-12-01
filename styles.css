@@ -221,7 +221,6 @@ input, textarea, select {
   -webkit-backface-visibility: hidden;
 }
 .tab-swipe-track.dragging { will-change: transform; isolation: isolate; }
-.tab-swipe-track.dragging .tab-swipe-pane { overflow: hidden; }
 .tab-swipe-pane {
   position: absolute;
   top: 0;

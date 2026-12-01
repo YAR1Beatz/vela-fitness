@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "36";
-  const VELA_CACHE = "vela-v36";
+  const VELA_VERSION = "37";
+  const VELA_CACHE = "vela-v37";
 
   let view = "home";
   let tab = "home";
@@ -1042,13 +1042,27 @@
     closeSheet();
   }
 
+  const tabScroll = Object.create(null);
+
+  function saveTabScroll(id, el) {
+    if (!id || !TAB_ORDER.includes(id)) return;
+    const node = el || document.getElementById("content");
+    if (node) tabScroll[id] = node.scrollTop;
+  }
+
+  function applyTabScroll(id, el) {
+    const node = el || document.getElementById("content");
+    if (!node) return;
+    node.scrollTop = tabScroll[id] || 0;
+  }
+
   function switchTab(next) {
     if (!next) return;
     if (tabAnimating) return;
+    saveTabScroll(view);
     applyTab(next);
     render();
-    const c = contentEl();
-    if (c) c.scrollTop = 0;
+    applyTabScroll(next);
   }
 
   function trackingOpen() {
@@ -1381,6 +1395,7 @@
       }
       const parent = vp.parentElement;
       if (promotePreview && preview) {
+        const y = preview.scrollTop;
         if (content && content !== preview) content.id = "";
         preview.id = "content";
         preview.classList.remove("tab-swipe-pane", "is-next");
@@ -1390,12 +1405,15 @@
         preview.style.willChange = "";
         preview.style.transition = "";
         if (parent) parent.insertBefore(preview, vp);
+        preview.scrollTop = y;
       } else if (content && parent) {
+        const y = content.scrollTop;
         content.classList.remove("tab-swipe-pane");
         content.style.transform = "";
         content.style.willChange = "";
         content.style.transition = "";
         parent.insertBefore(content, vp);
+        content.scrollTop = y;
       }
       vp.remove();
       viewport = null; track = null; preview = null; attachedDir = 0;
@@ -1405,6 +1423,7 @@
       const content = document.getElementById("content");
       if (!content) return null;
       if (viewport && track && viewport.isConnected) return viewport;
+      const y = content.scrollTop;
       const parent = content.parentElement;
       viewport = document.createElement("div");
       viewport.className = "tab-swipe-viewport";
@@ -1414,6 +1433,7 @@
       viewport.appendChild(track);
       track.appendChild(content);
       content.classList.add("tab-swipe-pane");
+      content.scrollTop = y;
       track.style.transform = "translate3d(0,0,0)";
       track.style.willChange = "transform";
       return viewport;
@@ -1448,6 +1468,7 @@
       }
       pane.style.transform = "translate3d(" + (dir * 100) + "%,0,0)";
       track.appendChild(pane);
+      applyTabScroll(next, pane);
       preview = pane;
       attachedDir = dir;
     };
@@ -1507,8 +1528,7 @@
         if (bar) bar.classList.remove("swiping");
         indicator = null;
         tabSlots = null;
-        const c = contentEl();
-        if (c) c.scrollTop = 0;
+        applyTabScroll(next);
         tabAnimating = false;
       });
     };
@@ -1530,6 +1550,7 @@
       startY = e.clientY;
       width = rect.width || 390;
       tracking = true;
+      saveTabScroll(view);
       const geo = cacheTabSlots(tabbarEl());
       if (geo) { tabSlots = geo.slots; tabBaseW = geo.baseW; }
       requestAnimationFrame(() => {
@@ -1549,7 +1570,9 @@
       if (!decided) {
         if (Math.abs(x) < TAB_SWIPE_LOCK && Math.abs(y) < TAB_SWIPE_LOCK) return;
         decided = true;
-        horizontal = Math.abs(x) >= Math.abs(y) && Math.abs(x) >= TAB_SWIPE_LOCK;
+        /* Only lock as a tab swipe when the move is clearly horizontal, so a
+           mostly-vertical scroll is not hijacked. */
+        horizontal = Math.abs(x) > Math.abs(y) * 1.2 && Math.abs(x) >= TAB_SWIPE_LOCK;
         if (!horizontal) { tracking = false; clearWarm(); return; }
         if (!tabSwipeAllowed() || tabAnimating || snapping) { tracking = false; horizontal = false; clearWarm(); return; }
         pointerId = e.pointerId;
