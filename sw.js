@@ -1,4 +1,4 @@
-const CACHE = "vela-v40";
+const CACHE = "vela-v41";
 const ASSETS = [
   "./",
   "./index.html",
@@ -21,6 +21,8 @@ const ASSETS = [
   "./img/exercises/hack-squat/0.webp",
   "./img/exercises/hack-squat/1.webp",
   "./img/exercises/incline-machine-press/0.webp",
+  "./img/exercises/incline-smith-machine-barbell-press/0.webp",
+  "./img/exercises/incline-smith-machine-barbell-press/1.webp",
   "./img/exercises/lying-leg-curl/0.webp",
   "./img/exercises/lying-leg-curl/1.webp",
   "./img/exercises/overhead-cable-crossover/0.webp",

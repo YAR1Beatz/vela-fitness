@@ -41,6 +41,21 @@ window.VELA_PHOTOS = {
     "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
     "note": "wger 'Incline Bench Press' barbell video stills."
   },
+  "incline-smith-machine-barbell-press": {
+    "name": "Incline Smith Machine Barbell Press",
+    "frames": [
+      "img/exercises/incline-smith-machine-barbell-press/0.webp",
+      "img/exercises/incline-smith-machine-barbell-press/1.webp"
+    ],
+    "match": "exact",
+    "kind": "illustration",
+    "author": "Everkinetic",
+    "source": "Wikimedia Commons",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Smith_machine_incline_bench_press_1.svg",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "note": "No freely licensed photo found. Everkinetic CC BY-SA 3.0 line art (Smith machine incline bench press 1/2) restyled on navy for VELA (start + end positions)."
+  },
   "incline-dumbbell-tricep-extension": {
     "name": "Incline Dumbbell Tricep Extension",
     "frames": [
