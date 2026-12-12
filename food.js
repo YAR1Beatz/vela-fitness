@@ -370,7 +370,7 @@
     const over = target > 0 && eaten > target;
     return `<svg class="food-ring${over ? " over" : ""}" width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" aria-hidden="true">
       <circle cx="${sz / 2}" cy="${sz / 2}" r="${r}" fill="none" stroke="var(--bar-track)" stroke-width="${sw}"/>
-      <circle cx="${sz / 2}" cy="${sz / 2}" r="${r}" fill="none" stroke="${over ? "#F2B84B" : "var(--accent)"}" stroke-width="${sw}" stroke-linecap="round"
+      <circle cx="${sz / 2}" cy="${sz / 2}" r="${r}" fill="none" stroke="${over ? "var(--amber)" : "var(--accent)"}" stroke-width="${sw}" stroke-linecap="round"
         stroke-dasharray="${(c * pct).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${sz / 2} ${sz / 2})"/>
     </svg>`;
   }
@@ -1156,11 +1156,11 @@
       if (!v.kcal) return "";
       const x = pl + i * bw + bw * 0.18, w = Math.max(2, bw * 0.64);
       const over = v.kcal > tg.kcal * 1.05;
-      return `<rect x="${x.toFixed(1)}" y="${y(v.kcal).toFixed(1)}" width="${w.toFixed(1)}" height="${(H - pb - y(v.kcal)).toFixed(1)}" rx="${Math.min(3, w / 2).toFixed(1)}" fill="${over ? "#F2B84B" : "var(--accent)"}" opacity="0.9"/>`;
+      return `<rect x="${x.toFixed(1)}" y="${y(v.kcal).toFixed(1)}" width="${w.toFixed(1)}" height="${(H - pb - y(v.kcal)).toFixed(1)}" rx="${Math.min(3, w / 2).toFixed(1)}" fill="${over ? "var(--amber)" : "var(--accent)"}" opacity="0.9"/>`;
     }).join("");
     const pts = vals.map((v, i) => v.kcal ? `${(pl + i * bw + bw / 2).toFixed(1)},${(pt + (H - pt - pb) * (1 - v.p / maxP)).toFixed(1)}` : null).filter(Boolean);
-    const line = pts.length > 1 ? `<polyline points="${pts.join(" ")}" fill="none" stroke="#B794F6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : "";
-    const dots = pts.map((p) => { const [cx, cy] = p.split(","); return `<circle cx="${cx}" cy="${cy}" r="2.6" fill="#B794F6"/>`; }).join("");
+    const line = pts.length > 1 ? `<polyline points="${pts.join(" ")}" fill="none" stroke="var(--purple)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : "";
+    const dots = pts.map((p) => { const [cx, cy] = p.split(","); return `<circle cx="${cx}" cy="${cy}" r="2.6" fill="var(--purple)"/>`; }).join("");
     const ty = y(tg.kcal);
     const labels = days.map((d, i) => {
       const step = n <= 7 ? 1 : 5;

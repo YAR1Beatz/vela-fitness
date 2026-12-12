@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "39";
-  const VELA_CACHE = "vela-v39";
+  const VELA_VERSION = "40";
+  const VELA_CACHE = "vela-v40";
 
   let view = "home";
   let tab = "home";
@@ -78,16 +78,16 @@
   const toastEl = () => document.getElementById("toast");
 
   const ICONS = {
-    logo: `<svg class="logo-mark" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 12.5c2.1-4.6 4.4-7.2 6-8.5 1.6 1.3 3.9 3.9 6 8.5" stroke="#1EE0C8" stroke-width="1.7" stroke-linecap="round"/><path d="M5.2 12.5c1.4-3 2.9-4.7 3.8-5.6 1 0.9 2.4 2.6 3.8 5.6" stroke="#1EE0C8" stroke-width="1.5" stroke-linecap="round" opacity="0.55"/></svg>`,
-    back: `<svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M13.5 5.5 7.5 11l6 5.5" stroke="#E7F2FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    gear: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="#E7F2FA" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M9.7 3.85c.1-.55.57-.95 1.13-.95h2.34c.56 0 1.03.4 1.13.95l.2 1.18c.5.14.97.36 1.39.64l1.1-.45c.53-.22 1.14 0 1.44.5l1.17 2.02c.3.52.2 1.18-.24 1.57l-.92.8c.1.48.16.98.16 1.5s-.06 1.02-.16 1.5l.92.8c.44.39.54 1.05.24 1.57l-1.17 2.02c-.3.5-.91.72-1.44.5l-1.1-.45c-.42.28-.89.5-1.39.64l-.2 1.18c-.1.55-.57.95-1.13.95h-2.34c-.56 0-1.03-.4-1.13-.95l-.2-1.18a6.4 6.4 0 0 1-1.39-.64l-1.1.45c-.53.22-1.14 0-1.44-.5L4.12 15.6c-.3-.52-.2-1.18.24-1.57l.92-.8A6.1 6.1 0 0 1 5.12 12c0-.52.06-1.02.16-1.5l-.92-.8c-.44-.39-.54-1.05-.24-1.57l1.17-2.02c.3-.5.91-.72 1.44-.5l1.1.45c.42-.28.89-.5 1.39-.64l.2-1.18z"/><circle cx="12" cy="12" r="2.55" stroke="#E7F2FA" stroke-width="1.6"/></svg>`,
-    plus: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 2v8M2 6h8" stroke="#1EE0C8" stroke-width="1.6" stroke-linecap="round"/></svg>`,
-    info: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.2" stroke="#1EE0C8" stroke-width="1.4"/><path d="M8 7.2V11.2" stroke="#1EE0C8" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="5.2" r="0.8" fill="#1EE0C8"/></svg>`,
-    chev: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M7 4.5 12 9l-5 4.5" stroke="#7E93AB" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    logo: `<svg class="logo-mark" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 12.5c2.1-4.6 4.4-7.2 6-8.5 1.6 1.3 3.9 3.9 6 8.5" stroke="var(--accent-t)" stroke-width="1.7" stroke-linecap="round"/><path d="M5.2 12.5c1.4-3 2.9-4.7 3.8-5.6 1 0.9 2.4 2.6 3.8 5.6" stroke="var(--accent-t)" stroke-width="1.5" stroke-linecap="round" opacity="0.55"/></svg>`,
+    back: `<svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M13.5 5.5 7.5 11l6 5.5" stroke="var(--text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    gear: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="var(--text)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M9.7 3.85c.1-.55.57-.95 1.13-.95h2.34c.56 0 1.03.4 1.13.95l.2 1.18c.5.14.97.36 1.39.64l1.1-.45c.53-.22 1.14 0 1.44.5l1.17 2.02c.3.52.2 1.18-.24 1.57l-.92.8c.1.48.16.98.16 1.5s-.06 1.02-.16 1.5l.92.8c.44.39.54 1.05.24 1.57l-1.17 2.02c-.3.5-.91.72-1.44.5l-1.1-.45c-.42.28-.89.5-1.39.64l-.2 1.18c-.1.55-.57.95-1.13.95h-2.34c-.56 0-1.03-.4-1.13-.95l-.2-1.18a6.4 6.4 0 0 1-1.39-.64l-1.1.45c-.53.22-1.14 0-1.44-.5L4.12 15.6c-.3-.52-.2-1.18.24-1.57l.92-.8A6.1 6.1 0 0 1 5.12 12c0-.52.06-1.02.16-1.5l-.92-.8c-.44-.39-.54-1.05-.24-1.57l1.17-2.02c.3-.5.91-.72 1.44-.5l1.1.45c.42-.28.89-.5 1.39-.64l.2-1.18z"/><circle cx="12" cy="12" r="2.55" stroke="var(--text)" stroke-width="1.6"/></svg>`,
+    plus: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 2v8M2 6h8" stroke="var(--accent-t)" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+    info: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.2" stroke="var(--accent-t)" stroke-width="1.4"/><path d="M8 7.2V11.2" stroke="var(--accent-t)" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="5.2" r="0.8" fill="#1EE0C8"/></svg>`,
+    chev: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M7 4.5 12 9l-5 4.5" stroke="var(--muted)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     checkFill: `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="12" fill="#1EE0C8"/><path d="M7.8 13.2 11.2 16.5 18.4 9.2" fill="none" stroke="#04261F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    checkEmpty: `<svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><circle cx="13" cy="13" r="11" stroke="#1EE0C8" stroke-width="1.6" opacity="0.55"/></svg>`,
-    history: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 3.2a4.8 4.8 0 1 1-4.4 3" stroke="#7E93AB" stroke-width="1.4" stroke-linecap="round"/><path d="M3 3.4v2.6h2.6M8 5.5V8l1.8 1.2" stroke="#7E93AB" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    notes: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4.2 2.8h5.2L12 5.4v7.8H4.2V2.8z" stroke="#7E93AB" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.3 2.8v2.8H12M6 8.2h4.2M6 10.6h3.2" stroke="#7E93AB" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    checkEmpty: `<svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><circle cx="13" cy="13" r="11" stroke="var(--accent-t)" stroke-width="1.6" opacity="0.55"/></svg>`,
+    history: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 3.2a4.8 4.8 0 1 1-4.4 3" stroke="var(--muted)" stroke-width="1.4" stroke-linecap="round"/><path d="M3 3.4v2.6h2.6M8 5.5V8l1.8 1.2" stroke="var(--muted)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    notes: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4.2 2.8h5.2L12 5.4v7.8H4.2V2.8z" stroke="var(--muted)" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.3 2.8v2.8H12M6 8.2h4.2M6 10.6h3.2" stroke="var(--muted)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     swap: `<svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M9.8 6A3.8 3.8 0 1 1 8.2 2.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M8.05 1.35 8.3 3.05 6.6 3.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     clock: `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3.2a4.8 4.8 0 1 1-4.4 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M3 3.4v2.6h2.6M8 5.5V8l1.8 1.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     pause: `<svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><rect x="7" y="5.5" width="3.8" height="15" rx="1.2" fill="currentColor"/><rect x="15.2" y="5.5" width="3.8" height="15" rx="1.2" fill="currentColor"/></svg>`,
@@ -1843,7 +1843,7 @@
       const y = h - pad - ((v - min) / span) * (h - pad * 2);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     }).join(" ");
-    return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${coords}" fill="none" stroke="#1EE0C8" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+    return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${coords}" fill="none" stroke="var(--accent-t)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
   }
 
   function renderProgram() {
@@ -2046,6 +2046,14 @@
     });
   }
 
+  function themeSegHtml() {
+    const cur = window.VELA_THEME ? window.VELA_THEME.get() : "dark";
+    return `<div class="theme-seg" role="group" aria-label="Appearance" data-testid="theme-seg">
+      <button type="button" data-action="set-theme" data-val="dark" data-testid="theme-dark" class="${cur === "dark" ? "on" : ""}" aria-pressed="${cur === "dark"}">Dark</button>
+      <button type="button" data-action="set-theme" data-val="light" data-testid="theme-light" class="${cur === "light" ? "on" : ""}" aria-pressed="${cur === "light"}">White</button>
+    </div>`;
+  }
+
   function renderSettingsPage() {
     hideFooter();
     contentEl().classList.remove("flush");
@@ -2053,6 +2061,10 @@
     const days = D().get().daysPerWeek || 4;
     const pid = D().activeProgramId();
     contentEl().innerHTML = `<div class="settings-page" data-testid="settings-tab">
+      <div class="settings-row" data-testid="appearance-row">
+        <span>Appearance</span>
+        ${themeSegHtml()}
+      </div>
       <div class="settings-row">
         <span>Rest timer</span>
         <div class="stepper">
@@ -2443,8 +2455,8 @@
     const frac = Math.max(0, Math.min(1, remaining / t));
     const dash = `${c * frac} ${c}`;
     return `<svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">
-      <circle cx="${half}" cy="${half}" r="${r}" fill="none" stroke="#1A3048" stroke-width="${sw}"/>
-      <circle cx="${half}" cy="${half}" r="${r}" fill="none" stroke="#1EE0C8" stroke-width="${sw}"
+      <circle cx="${half}" cy="${half}" r="${r}" fill="none" stroke="var(--bar-track)" stroke-width="${sw}"/>
+      <circle cx="${half}" cy="${half}" r="${r}" fill="none" stroke="var(--accent-t)" stroke-width="${sw}"
         stroke-linecap="round" stroke-dasharray="${dash}" stroke-dashoffset="0"
         transform="rotate(-90 ${half} ${half})"></circle>
     </svg>`;
@@ -2899,6 +2911,7 @@
       <div class="handle"></div>
       <h2>Settings</h2>
       <div class="sheet-body">
+        <div class="settings-row" data-testid="appearance-row"><span>Appearance</span>${themeSegHtml()}</div>
         <div class="settings-row">
           <span>Rest timer</span>
           <div class="stepper">
@@ -4036,6 +4049,12 @@
     if (action === "next-week") { requestNextWeek(); return; }
     if (action === "reset-program") { requestReset(); return; }
     if (action === "rest-inc") { bumpRest(15); return; }
+    if (action === "set-theme") {
+      if (window.VELA_THEME) window.VELA_THEME.set(btn.dataset.val);
+      const cur = window.VELA_THEME ? window.VELA_THEME.get() : "dark";
+      document.querySelectorAll('[data-action="set-theme"]').forEach((b) => { const on = b.dataset.val === cur; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+      return;
+    }
     if (action === "rest-dec") { bumpRest(-15); return; }
     if (action === "finish") { requestFinish(); return; }
     if (action === "chip") { openTrackingSheet(exIndex, setIndex); return; }
