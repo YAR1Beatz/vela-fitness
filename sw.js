@@ -1,4 +1,4 @@
-const CACHE = "vela-v41";
+const CACHE = "vela-v42";
 const ASSETS = [
   "./",
   "./index.html",
@@ -28,6 +28,7 @@ const ASSETS = [
   "./img/exercises/overhead-cable-crossover/0.webp",
   "./img/exercises/overhead-rope-extension/0.webp",
   "./img/exercises/pec-deck/0.webp",
+  "./img/exercises/pec-deck/1.webp",
   "./img/exercises/preacher-curl/0.webp",
   "./img/exercises/preacher-curl/1.webp",
   "./img/exercises/t-bar-row/0.webp",
@@ -79,6 +80,7 @@ const ASSETS = [
   "./img/exercises/leg-press-machine/0.webp",
   "./img/exercises/leg-press-machine/1.webp",
   "./img/exercises/machine-chest-press/0.webp",
+  "./img/exercises/machine-chest-press/1.webp",
   "./img/exercises/machine-lateral-raise/0.webp",
   "./img/exercises/barbell-overhead-press/0.webp",
   "./img/exercises/reverse-pec-deck-machine/0.webp",
