@@ -8,6 +8,25 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="VELA" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <script>
+    /* Theme before first paint (no flash). Dark is the default; White is opt-in (localStorage vela-theme-v1). */
+    (function () {
+      var KEY = "vela-theme-v1", META = { dark: ["#07111F", "black-translucent"], light: ["#F3F6FA", "default"] };
+      function get() { try { return localStorage.getItem(KEY) === "light" ? "light" : "dark"; } catch (e) { return "dark"; } }
+      function apply(t) {
+        var d = document.documentElement, m = META[t];
+        d.setAttribute("data-theme", t);
+        var a = document.querySelector('meta[name="theme-color"]'); if (a) a.setAttribute("content", m[0]);
+        var b = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]'); if (b) b.setAttribute("content", m[1]);
+      }
+      window.VELA_THEME = {
+        get: get,
+        set: function (t) { t = t === "light" ? "light" : "dark"; try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); },
+        apply: apply
+      };
+      apply(get());
+    })();
+  </script>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="icon" href="icons/icon-192.png" type="image/png" />
