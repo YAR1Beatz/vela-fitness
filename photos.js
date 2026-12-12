@@ -117,15 +117,17 @@ window.VELA_PHOTOS = {
   "machine-chest-press": {
     "name": "Machine Chest Press",
     "frames": [
-      "img/exercises/machine-chest-press/0.webp"
+      "img/exercises/machine-chest-press/0.webp",
+      "img/exercises/machine-chest-press/1.webp"
     ],
     "match": "exact",
-    "author": "Tyler Read",
+    "kind": "illustration",
+    "author": "Everkinetic",
     "source": "Wikimedia Commons",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Girl_doing_chest_press_machine_exercise.jpg",
-    "license": "CC BY 2.0",
-    "license_url": "https://creativecommons.org/licenses/by/2.0/",
-    "note": "Seated machine chest press, single still; no start/end pair."
+    "source_url": "https://commons.wikimedia.org/wiki/File:Machine_bench_press_1.svg",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "note": "Everkinetic CC BY-SA 3.0 line art (Machine bench press 1/2: seated chest press machine) restyled on navy for VELA (start + end positions). Replaces the v20 photo, which showed a home multi-gym fly station rather than a chest press."
   },
   "close-grip-bench-press": {
     "name": "Close-Grip Bench Press",
@@ -659,15 +661,17 @@ window.VELA_PHOTOS = {
   "pec-deck": {
     "name": "Pec Deck",
     "frames": [
-      "img/exercises/pec-deck/0.webp"
+      "img/exercises/pec-deck/0.webp",
+      "img/exercises/pec-deck/1.webp"
     ],
     "match": "exact",
-    "author": "Nenad Stojkovic (nenadstojkovicart)",
-    "source": "Flickr",
-    "source_url": "https://www.flickr.com/photos/202846129@N03/54580828717",
-    "license": "CC BY 2.0",
-    "license_url": "https://creativecommons.org/licenses/by/2.0/",
-    "note": "Woman on a pec deck (butterfly) machine with elbow pads, open position. Cropped and resized."
+    "kind": "illustration",
+    "author": "VELA",
+    "source": "VELA",
+    "source_url": "",
+    "license": "Original drawing made for VELA",
+    "license_url": "",
+    "note": "Original line drawing made for VELA: straight-arm pec fly machine with vertical handles on overhead swing arms, footrest and weight stack (start: arms wide; end: handles together in front of the chest). Same glowing line style on navy as the other illustrations, 600x338 WebP."
   },
   "cable-fly": {
     "name": "Cable Fly",
