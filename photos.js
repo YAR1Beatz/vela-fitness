@@ -666,12 +666,12 @@ window.VELA_PHOTOS = {
     ],
     "match": "exact",
     "kind": "illustration",
-    "author": "Everkinetic",
-    "source": "Wikimedia Commons",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Butterfly_machine_1.svg",
-    "license": "CC BY-SA 3.0",
-    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
-    "note": "Everkinetic CC BY-SA 3.0 line art (Butterfly machine 1/2: pec deck with elbow pads, open and squeezed) restyled on navy for VELA (start + end positions)."
+    "author": "VELA",
+    "source": "VELA",
+    "source_url": "",
+    "license": "Original drawing made for VELA",
+    "license_url": "",
+    "note": "Original line drawing made for VELA: straight-arm pec fly machine with vertical handles on overhead swing arms, footrest and weight stack (start: arms wide; end: handles together in front of the chest). Same glowing line style on navy as the other illustrations, 600x338 WebP."
   },
   "cable-fly": {
     "name": "Cable Fly",

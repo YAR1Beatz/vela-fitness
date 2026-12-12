@@ -1,4 +1,4 @@
-"""VELA v42 (draft): new Everkinetic illustrations (start + end) for Pec Deck and Machine Chest Press. Checks + screenshots (demo data only)."""
+"""VELA v42 (draft): new start + end illustrations: Machine Chest Press (Everkinetic, CC BY-SA 3.0) and Pec Deck (original straight-arm pec fly drawing made for VELA). Checks + screenshots (demo data only)."""
 import functools, http.server, os, socketserver, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -52,16 +52,21 @@ with sync_playwright() as p:
         sw = page.evaluate("() => fetch('sw.js').then(r => r.text())")
         check('"vela-v42"' in sw, f"[{tag}] sw cache vela-v42")
         credits = page.evaluate("() => fetch('app.js').then(r => r.text())")
-        check(credits.count("Pec Deck and Machine Chest Press use Everkinetic") == 2, f"[{tag}] Settings credits name both (2 credit blocks)")
+        check(credits.count("Incline Smith Machine Barbell Press and Machine Chest Press use Everkinetic") == 2, f"[{tag}] Settings credits: Machine Chest Press = Everkinetic (2 credit blocks)")
+        check(credits.count("Pec Deck uses an original line drawing made for VELA") == 2, f"[{tag}] Settings credits: Pec Deck = original drawing for VELA (2 credit blocks)")
+        check("Pec Deck and Machine Chest Press use Everkinetic" not in credits, f"[{tag}] Pec Deck no longer credited to Everkinetic")
         for name, slug in EX.items():
             ph = page.evaluate("(n) => window.VELA_CATALOG.photoFor(n)", name) or {}
             check(ph.get("frames") == [f"img/exercises/{slug}/0.webp", f"img/exercises/{slug}/1.webp"], f"[{tag}] {name}: two frames (start + end)", ph.get("frames"))
-            check(ph.get("author") == "Everkinetic" and ph.get("license") == "CC BY-SA 3.0" and "commons.wikimedia.org" in ph.get("source_url", ""), f"[{tag}] {name}: Everkinetic CC BY-SA 3.0 credit", ph)
+            if slug == "machine-chest-press":
+                check(ph.get("author") == "Everkinetic" and ph.get("license") == "CC BY-SA 3.0" and "Machine_bench_press_1.svg" in ph.get("source_url", ""), f"[{tag}] {name}: Everkinetic CC BY-SA 3.0 credit", ph)
+            else:
+                check(ph.get("author") == "VELA" and ph.get("license") == "Original drawing made for VELA" and ph.get("source_url") == "" and ph.get("kind") == "illustration", f"[{tag}] {name}: original drawing made for VELA, no third-party credit", ph)
             check(f"./img/exercises/{slug}/0.webp" in sw and f"./img/exercises/{slug}/1.webp" in sw, f"[{tag}] {name}: sw caches both frames")
             dims = page.evaluate("""(s) => Promise.all([0, 1].map(i => new Promise(r => { const im = new Image(); im.onload = () => r([im.naturalWidth, im.naturalHeight]); im.onerror = () => r(null); im.src = 'img/exercises/' + s + '/' + i + '.webp?v42'; })))""", slug)
             check(dims == [[600, 338], [600, 338]], f"[{tag}] {name}: frames load at 600x338 like the other illustrations", dims)
         attrib = (ROOT / "img/exercises/ATTRIBUTION.md").read_text()
-        check("Butterfly_machine_1.svg" in attrib and "Machine_bench_press_1.svg" in attrib and "Girl_doing_chest_press_machine_exercise" not in attrib, f"[{tag}] ATTRIBUTION.md updated")
+        check("Machine_bench_press_1.svg" in attrib and "Butterfly_machine" not in attrib and "Girl_doing_chest_press_machine_exercise" not in attrib and "| Pec Deck | exact (illustration) | VELA | Original drawing made for VELA |" in attrib, f"[{tag}] ATTRIBUTION.md updated")
 
         page.locator('[data-testid="workout-tile-chest"]').tap(); page.wait_for_selector('[data-testid="exercise-stack"]'); page.wait_for_timeout(500)
         names = page.evaluate("() => window.VELA_DATA.get().workouts.find(w => w.id === 'chest').exercises.map(e => e.name)")
