@@ -31,6 +31,7 @@ Cropped or resized copies are shared under the same license as the source.
 | Incline Dumbbell Curl | closest | Goulart | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | wger.de | Seated/standing dumbbell curl video used; not an incline-bench curl. |
 | Incline Dumbbell Press | exact | Goulart | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | wger.de |  |
 | Incline Dumbbell Tricep Extension | exact (illustration) | Everkinetic | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | Wikimedia Commons | No freely licensed photo found. Line art from [Incline triceps extensions with dumbbell 1/2](https://commons.wikimedia.org/wiki/File:Incline_triceps_extensions_with_dumbbell_2.svg), restyled on navy for VELA. |
+| Incline Smith Machine Barbell Press | exact (illustration) | Everkinetic | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | Wikimedia Commons | No freely licensed photo found. Line art from [Smith machine incline bench press 1](https://commons.wikimedia.org/wiki/File:Smith_machine_incline_bench_press_1.svg) / [2](https://commons.wikimedia.org/wiki/File:Smith_machine_incline_bench_press_2.svg), restyled on navy for VELA. |
 | Incline Machine Press | exact | Aliva Sahoo | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Chest_Incline.jpg) | Plate-loaded incline chest press machine; machine only, no lifter (no freely licensed photo of someone using one was found). Cropped and resized. |
 | Lat Pulldown | exact | George Stepanek | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | Wikimedia Commons |  |
 | Lateral Raise | exact | Goulart | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | wger.de |  |
@@ -72,7 +73,7 @@ Cropped or resized copies are shared under the same license as the source.
 - [PTPioneer](https://commons.wikimedia.org/wiki/File:Girl_doing_push-ups_from_the_side.jpg), [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
 - [Everkinetic](https://commons.wikimedia.org/wiki/File:Incline_triceps_extensions_with_dumbbell_2.svg) exercise illustrations, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
 
-No freely licensed real-photo match was found for: **Dumbbell Pullover** (keeps the illustrated thumbnail). **Incline Dumbbell Tricep Extension** uses a restyled Everkinetic illustration because no freely licensed photo of the correct movement was found.
+No freely licensed real-photo match was found for: **Dumbbell Pullover** (keeps the illustrated thumbnail). **Incline Dumbbell Tricep Extension** and **Incline Smith Machine Barbell Press** use restyled Everkinetic illustrations because no freely licensed photo of the correct movement was found.
 
 Also still without a dedicated photo (closest still or catalog thumbnail only) — see the audit in the v13 report: Arnold Press, Barbell Back Squat, Front Raise, Front Squat, Barbell Curl, Barbell Shrug, Cable Crunch, Swiss Ball Crunch, Swiss Ball Leg Raise, and the wrist-curl variations, plus any other catalog entries not listed in the table above.
 

@@ -59,6 +59,7 @@
     { name: "Overhead Cable Crossover", thumb: "cable", category: "Chest", equipment: "Cable", defaultReps: 12, defaultWeight: 10, tempo: [3, 0, 2, 1] },
     { name: "Low Cable Fly", thumb: "cable", category: "Chest", equipment: "Cable", defaultReps: 12, defaultWeight: 10, tempo: [3, 0, 2, 1] },
     { name: "Incline Barbell Press", aliases: ["Incline Bench Press"], thumb: "incline", category: "Chest", equipment: "Barbell", defaultReps: 8, defaultWeight: 50, tempo: [3, 0, 1, 1] },
+    { name: "Incline Smith Machine Barbell Press", aliases: ["Incline Smith Machine Press", "Incline Smith Press", "Smith Machine Incline Press", "Smith Machine Incline Bench Press", "Incline Smith Machine Bench Press"], thumb: "incline", category: "Chest", equipment: "Smith", defaultReps: 8, defaultWeight: 40, tempo: [3, 0, 1, 1] },
     { name: "Flat Dumbbell Press", thumb: "bench", category: "Chest", equipment: "Dumbbell", defaultReps: 10, defaultWeight: 24, tempo: [3, 0, 1, 1] },
     { name: "Dumbbell Fly", thumb: "fly", category: "Chest", equipment: "Dumbbell", defaultReps: 12, defaultWeight: 12, tempo: [3, 0, 2, 1] },
     { name: "Smith Machine Bench Press", thumb: "bench", category: "Chest", equipment: "Smith", defaultReps: 8, defaultWeight: 50, tempo: [3, 0, 1, 1] },
