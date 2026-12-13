@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "43";
-  const VELA_CACHE = "vela-v43";
+  const VELA_VERSION = "44";
+  const VELA_CACHE = "vela-v44";
 
   let view = "home";
   let tab = "home";
@@ -105,6 +105,7 @@
     tabProgress: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 18.5V5.5M4.5 18.5h15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M7.8 14.2 11.2 10l3 2.6 4.4-5.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     tabCheckin: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.1" stroke="currentColor" stroke-width="1.7"/><path d="M5.8 19.2c.8-3.2 3.1-5 6.2-5s5.4 1.8 6.2 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
     tabTips: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9.2 17.2h5.6M10 20.2h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M12 3.2a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2v.2h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3.2z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`,
+    infoRound: `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8.2" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="6" r="1.1" fill="currentColor"/></svg>`,
     tabSettings: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M9.7 3.85c.1-.55.57-.95 1.13-.95h2.34c.56 0 1.03.4 1.13.95l.2 1.18c.5.14.97.36 1.39.64l1.1-.45c.53-.22 1.14 0 1.44.5l1.17 2.02c.3.52.2 1.18-.24 1.57l-.92.8c.1.48.16.98.16 1.5s-.06 1.02-.16 1.5l.92.8c.44.39.54 1.05.24 1.57l-1.17 2.02c-.3.5-.91.72-1.44.5l-1.1-.45c-.42.28-.89.5-1.39.64l-.2 1.18c-.1.55-.57.95-1.13.95h-2.34c-.56 0-1.03-.4-1.13-.95l-.2-1.18a6.4 6.4 0 0 1-1.39-.64l-1.1.45c-.53.22-1.14 0-1.44-.5L4.12 15.6c-.3-.52-.2-1.18.24-1.57l.92-.8A6.1 6.1 0 0 1 5.12 12c0-.52.06-1.02.16-1.5l-.92-.8c-.44-.39-.54-1.05-.24-1.57l1.17-2.02c.3-.5.91-.72 1.44-.5l1.1.45c.42-.28.89-.5 1.39-.64l.2-1.18z"/><circle cx="12" cy="12" r="2.55" stroke="currentColor" stroke-width="1.6"/></svg>`,
     arrowUp: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4.5 11 9 6.5l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     arrowDown: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -218,6 +219,7 @@
     }
     const right = view === "days-setup"
       ? `<span class="icon-btn" aria-hidden="true"></span>`
+      : view === "tips" ? tipsInfoBtnHtml()
       : `<button class="icon-btn" type="button" data-action="settings" aria-label="Settings">${ICONS.gear}</button>`;
     if (view === "days-setup") {
       const canBack = daysSetupSource && daysSetupSource !== "first";
@@ -1202,12 +1204,32 @@
     if (trackEl) trackEl.style.transform = "translate3d(" + (-i * 100) + "%,0,0)";
   };
 
+  function tipsInfoBtnHtml() {
+    return `<button class="icon-btn info-btn" type="button" data-action="tips-source" data-testid="tips-info" aria-label="Source" aria-haspopup="dialog">${ICONS.infoRound}</button>`;
+  }
+
+  function openTipsSource() {
+    const T = window.VELA_TIPS || {};
+    showSheet(`<div class="dialog source-dialog" role="dialog" aria-modal="true" aria-labelledby="source-title" data-testid="tips-source">
+      <div class="source-head">
+        <h2 id="source-title">Source</h2>
+        <button type="button" class="source-x" data-action="close-sheet" data-testid="tips-source-close" aria-label="Close">${ICONS.close}</button>
+      </div>
+      <p class="source-line"><b>${esc(T.program || "")}</b></p>
+      <p class="source-line">${esc(T.author || "")} (${esc(T.publisher || "")})</p>
+      <p class="source-title" data-testid="tips-source-title">“${esc(T.title || "")}”</p>
+      <p class="source-note">The tips are short summaries in our own words.</p>
+      <a class="btn pri source-link" href="${esc(T.url || "")}" target="_blank" rel="noopener noreferrer" data-testid="tips-source-link">Read the article</a>
+    </div>`);
+  }
+
   function paneHeaderHtml(id) {
     const subLbl = id === "progress" ? "Progress" : id === "checkin" ? "Check-in" : id === "tips" ? "Tips" : id === "settings" ? "Settings" : "";
     const sub = subLbl
       ? `<div class="sub">${subLbl}</div>`
       : `<div class="sub" data-testid="week-label">${esc(D().weekLabel())}</div>`;
-    return `<div class="pane-header" data-pane-header><div class="header-row"><span class="icon-btn" aria-hidden="true"></span><div class="brand"><div class="word">${ICONS.logo}VELA</div>${sub}</div><button class="icon-btn" type="button" data-action="settings" aria-label="Settings">${ICONS.gear}</button></div></div><div class="pane-header-gap" aria-hidden="true"></div>`;
+    const rightBtn = id === "tips" ? tipsInfoBtnHtml() : `<button class="icon-btn" type="button" data-action="settings" aria-label="Settings">${ICONS.gear}</button>`;
+    return `<div class="pane-header" data-pane-header><div class="header-row"><span class="icon-btn" aria-hidden="true"></span><div class="brand"><div class="word">${ICONS.logo}VELA</div>${sub}</div>${rightBtn}</div></div><div class="pane-header-gap" aria-hidden="true"></div>`;
   }
 
   function mountPaneHeader(pane, id) {
@@ -2070,7 +2092,6 @@
     contentEl().innerHTML = `<div class="tips-page" data-testid="tips-page">
       <p class="prog-note" data-testid="tips-intro">${esc(T.intro || "")}</p>
       ${secs}
-      <p class="credits tips-credit" data-testid="tips-credit">${esc(T.credit || "")} · <a href="${esc(T.url || "")}" target="_blank" rel="noopener noreferrer" data-testid="tips-link">Read the article</a></p>
     </div>`;
   }
 
@@ -4017,6 +4038,7 @@
     if (action === "cycle-continue") { closeSheet(); goToNextWeek(); return; }
     if (action === "cycle-reset") { requestCycleReset(); return; }
     if (action === "demo") { openDemo(exIndex); return; }
+    if (action === "tips-source") { openTipsSource(); return; }
     if (action === "close-sheet") {
       historyEditMode = false;
       closeSheet();
