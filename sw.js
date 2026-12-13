@@ -1,4 +1,4 @@
-const CACHE = "vela-v42";
+const CACHE = "vela-v43";
 const ASSETS = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const ASSETS = [
   "./vendor/zxing.min.js",
   "./program.js",
   "./catalog.js",
+  "./tips.js",
   "./photos.js",
   "./manifest.webmanifest",
   "./icons/apple-touch-icon.png",

@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "42";
-  const VELA_CACHE = "vela-v42";
+  const VELA_VERSION = "43";
+  const VELA_CACHE = "vela-v43";
 
   let view = "home";
   let tab = "home";
@@ -63,8 +63,8 @@
   let tabPreviewing = false;
   /* v39: persistent tab panes. dataRev bumps on every data change so a pane
      knows when its (already mounted) DOM is stale. */
-  const ROOT_VIEWS = ["home", "program", "progress", "checkin", "settings"];
-  const PANE_HEADER_VIEWS = ["home", "progress", "checkin", "settings"];
+  const ROOT_VIEWS = ["home", "program", "progress", "checkin", "tips", "settings"];
+  const PANE_HEADER_VIEWS = ["home", "progress", "checkin", "tips", "settings"];
   let dataRev = 0;
   let deckEl = null;
   let trackEl = null;
@@ -104,6 +104,7 @@
     tabProgram: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7.2 8.2h9.6M7.2 15.8h9.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M7.2 8.2c-1.8 0-3.2 1-3.2 2.3s1.4 2.3 3.2 2.3 3.2-1 3.2-2.3S9 8.2 7.2 8.2zM16.8 15.8c1.8 0 3.2-1 3.2-2.3s-1.4-2.3-3.2-2.3-3.2 1-3.2 2.3 1.4 2.3 3.2 2.3z" stroke="currentColor" stroke-width="1.7"/><path d="M10.4 10.5h3.2M10.4 13.5h3.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
     tabProgress: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 18.5V5.5M4.5 18.5h15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M7.8 14.2 11.2 10l3 2.6 4.4-5.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     tabCheckin: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.1" stroke="currentColor" stroke-width="1.7"/><path d="M5.8 19.2c.8-3.2 3.1-5 6.2-5s5.4 1.8 6.2 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+    tabTips: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9.2 17.2h5.6M10 20.2h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M12 3.2a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2v.2h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3.2z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`,
     tabSettings: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M9.7 3.85c.1-.55.57-.95 1.13-.95h2.34c.56 0 1.03.4 1.13.95l.2 1.18c.5.14.97.36 1.39.64l1.1-.45c.53-.22 1.14 0 1.44.5l1.17 2.02c.3.52.2 1.18-.24 1.57l-.92.8c.1.48.16.98.16 1.5s-.06 1.02-.16 1.5l.92.8c.44.39.54 1.05.24 1.57l-1.17 2.02c-.3.5-.91.72-1.44.5l-1.1-.45c-.42.28-.89.5-1.39.64l-.2 1.18c-.1.55-.57.95-1.13.95h-2.34c-.56 0-1.03-.4-1.13-.95l-.2-1.18a6.4 6.4 0 0 1-1.39-.64l-1.1.45c-.53.22-1.14 0-1.44-.5L4.12 15.6c-.3-.52-.2-1.18.24-1.57l.92-.8A6.1 6.1 0 0 1 5.12 12c0-.52.06-1.02.16-1.5l-.92-.8c-.44-.39-.54-1.05-.24-1.57l1.17-2.02c.3-.5.91-.72 1.44-.5l1.1.45c.42-.28.89-.5 1.39-.64l.2-1.18z"/><circle cx="12" cy="12" r="2.55" stroke="currentColor" stroke-width="1.6"/></svg>`,
     arrowUp: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4.5 11 9 6.5l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     arrowDown: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -208,6 +209,8 @@
       mid = `<div class="brand"><div class="word">${ICONS.logo}VELA</div><div class="sub">Progress</div></div>`;
     } else if (view === "checkin") {
       mid = `<div class="brand"><div class="word">${ICONS.logo}VELA</div><div class="sub">Check-in</div></div>`;
+    } else if (view === "tips") {
+      mid = `<div class="brand"><div class="word">${ICONS.logo}VELA</div><div class="sub">Tips</div></div>`;
     } else if (view === "settings") {
       mid = `<div class="brand"><div class="word">${ICONS.logo}VELA</div><div class="sub">Settings</div></div>`;
     } else {
@@ -1200,7 +1203,7 @@
   };
 
   function paneHeaderHtml(id) {
-    const subLbl = id === "progress" ? "Progress" : id === "checkin" ? "Check-in" : id === "settings" ? "Settings" : "";
+    const subLbl = id === "progress" ? "Progress" : id === "checkin" ? "Check-in" : id === "tips" ? "Tips" : id === "settings" ? "Settings" : "";
     const sub = subLbl
       ? `<div class="sub">${subLbl}</div>`
       : `<div class="sub" data-testid="week-label">${esc(D().weekLabel())}</div>`;
@@ -1519,6 +1522,7 @@
       { id: "program", label: "Program", icon: ICONS.tabProgram },
       { id: "progress", label: "Progress", icon: ICONS.tabProgress },
       { id: "checkin", label: "Check-in", icon: ICONS.tabCheckin },
+      { id: "tips", label: "Tips", icon: ICONS.tabTips },
       { id: "settings", label: "Settings", icon: ICONS.tabSettings },
     ];
     const current = (view === "food") ? "home" : (view === "program-week") ? "program" : (view === "review" ? (returnView === "program-week" || returnView === "program" ? "program" : tab) : (view === "workout" ? tab : view));
@@ -1552,7 +1556,7 @@
     }
   }
 
-  const TAB_ORDER = ["home", "program", "progress", "checkin", "settings"];
+  const TAB_ORDER = ["home", "program", "progress", "checkin", "tips", "settings"];
   const TAB_SWIPE_EDGE = 28;
 
   function tabSwipeAllowed() {
@@ -1612,6 +1616,7 @@
       if (tabId === "program") renderProgram();
       else if (tabId === "progress") renderProgress();
       else if (tabId === "checkin") renderCheckInPage();
+      else if (tabId === "tips") renderTipsPage();
       else if (tabId === "settings") renderSettingsPage();
       else {
         renderHome();
@@ -2054,6 +2059,21 @@
     </div>`;
   }
 
+  function renderTipsPage() {
+    hideFooter();
+    contentEl().classList.remove("flush");
+    const T = window.VELA_TIPS || { sections: [] };
+    const secs = T.sections.map((s) => `<section class="tips-section" data-testid="tips-section-${esc(s.id)}">
+        <h2 class="tips-h">${esc(s.title)}<span>${s.tips.length}</span></h2>
+        ${s.tips.map((t) => `<div class="tip-card" data-testid="tip-card"><b>${esc(t[0])}</b><p>${esc(t[1])}</p></div>`).join("")}
+      </section>`).join("");
+    contentEl().innerHTML = `<div class="tips-page" data-testid="tips-page">
+      <p class="prog-note" data-testid="tips-intro">${esc(T.intro || "")}</p>
+      ${secs}
+      <p class="credits tips-credit" data-testid="tips-credit">${esc(T.credit || "")} · <a href="${esc(T.url || "")}" target="_blank" rel="noopener noreferrer" data-testid="tips-link">Read the article</a></p>
+    </div>`;
+  }
+
   function renderSettingsPage() {
     hideFooter();
     contentEl().classList.remove("flush");
@@ -2094,7 +2114,7 @@
         <b>${VELA_VERSION}</b>
       </div>
       <p class="settings-build">VELA ${VELA_VERSION} · ${VELA_CACHE}</p>
-      <p class="credits" data-testid="photo-credits">Exercise photos are freely licensed stills: videos by Goulart on wger.de (CC BY-SA 4.0) and photographs by George Stepanek, Aliva Sahoo, Tyler Read, Nenad Stojkovic, Shixart1985 and PTPioneer (CC BY / CC BY-SA), stills from a Colossus Fitness video (CC BY 3.0); Cable Push Down (Straight Bar) and Cable Rope Tricep Extension have their own photos (George Stepanek, CC BY-SA 3.0; Shixart1985, CC BY 2.0), and U.S. Navy / U.S. Marine Corps photos (public domain). Incline Dumbbell Tricep Extension, Incline Smith Machine Barbell Press and Machine Chest Press use Everkinetic line illustrations (CC BY-SA 3.0) restyled for VELA — no freely licensed photo was found. Pec Deck uses an original line drawing made for VELA. Flat Barbell Bench Press and Cable Push Down (Straight Bar) also have looping demos generated with ChatGPT. Smith Machine Back Squat and Smith Machine Front Squat use generated demo photos. Machine Lateral Raise uses a photo provided for VELA. Food data comes from Open Food Facts (openfoodfacts.org), available under the Open Database License (ODbL); the barcode scanner uses ZXing (Apache 2.0). Dumbbell Pullover, Straight-Arm Pulldown, Reverse Hyper, Cable Lateral Raise, Calf Raises on Leg Press, Low Cable Fly, Cable Crunch and Pallof Press have no freely licensed photo of the right equipment yet, so they show an icon. We did not use free-exercise-db images — those were scraped and are not free to reuse.</p>
+      <p class="credits" data-testid="photo-credits">Exercise photos are freely licensed stills: videos by Goulart on wger.de (CC BY-SA 4.0) and photographs by George Stepanek, Aliva Sahoo, Tyler Read, Nenad Stojkovic, Shixart1985 and PTPioneer (CC BY / CC BY-SA), stills from a Colossus Fitness video (CC BY 3.0); Cable Push Down (Straight Bar) and Cable Rope Tricep Extension have their own photos (George Stepanek, CC BY-SA 3.0; Shixart1985, CC BY 2.0), and U.S. Navy / U.S. Marine Corps photos (public domain). Incline Dumbbell Tricep Extension, Incline Smith Machine Barbell Press and Machine Chest Press use Everkinetic line illustrations (CC BY-SA 3.0) restyled for VELA — no freely licensed photo was found. Pec Deck uses an original line drawing made for VELA. The Tips tab is based on Max-OT by Jeff Willet, AST Sports Science (rewritten in our own words). Flat Barbell Bench Press and Cable Push Down (Straight Bar) also have looping demos generated with ChatGPT. Smith Machine Back Squat and Smith Machine Front Squat use generated demo photos. Machine Lateral Raise uses a photo provided for VELA. Food data comes from Open Food Facts (openfoodfacts.org), available under the Open Database License (ODbL); the barcode scanner uses ZXing (Apache 2.0). Dumbbell Pullover, Straight-Arm Pulldown, Reverse Hyper, Cable Lateral Raise, Calf Raises on Leg Press, Low Cable Fly, Cable Crunch and Pallof Press have no freely licensed photo of the right equipment yet, so they show an icon. We did not use free-exercise-db images — those were scraped and are not free to reuse.</p>
     </div>`;
   }
 
@@ -2114,6 +2134,7 @@
     else if (view === "program") renderProgram();
     else if (view === "progress") renderProgress();
     else if (view === "checkin") renderCheckInPage();
+    else if (view === "tips") renderTipsPage();
     else if (view === "settings") renderSettingsPage();
     else if (view === "food" && window.VELA_FOOD) { hideFooter(); window.VELA_FOOD.renderPage(contentEl()); }
     else {
@@ -2935,7 +2956,7 @@
           <button type="button" class="add" data-action="reset-program">Reset</button>
         </div>
         <p class="empty" style="text-align:left;padding:16px 0 0">VELA keeps everything on this phone. Each program has its own week and plan. History and last weights are shared, so overload still works if you switch. Edit program.js to change the default workouts.</p>
-        <p class="credits" data-testid="photo-credits">Exercise photos are freely licensed stills: videos by Goulart on wger.de (CC BY-SA 4.0) and photographs by George Stepanek, Aliva Sahoo, Tyler Read, Nenad Stojkovic, Shixart1985 and PTPioneer (CC BY / CC BY-SA), stills from a Colossus Fitness video (CC BY 3.0); Cable Push Down (Straight Bar) and Cable Rope Tricep Extension have their own photos (George Stepanek, CC BY-SA 3.0; Shixart1985, CC BY 2.0), and U.S. Navy / U.S. Marine Corps photos (public domain). Incline Dumbbell Tricep Extension, Incline Smith Machine Barbell Press and Machine Chest Press use Everkinetic line illustrations (CC BY-SA 3.0) restyled for VELA — no freely licensed photo was found. Pec Deck uses an original line drawing made for VELA. Flat Barbell Bench Press and Cable Push Down (Straight Bar) also have looping demos generated with ChatGPT. Smith Machine Back Squat and Smith Machine Front Squat use generated demo photos. Machine Lateral Raise uses a photo provided for VELA. Food data comes from Open Food Facts (openfoodfacts.org), available under the Open Database License (ODbL); the barcode scanner uses ZXing (Apache 2.0). Dumbbell Pullover, Straight-Arm Pulldown, Reverse Hyper, Cable Lateral Raise, Calf Raises on Leg Press, Low Cable Fly, Cable Crunch and Pallof Press have no freely licensed photo of the right equipment yet, so they show an icon. We did not use free-exercise-db images — those were scraped and are not free to reuse.</p>
+        <p class="credits" data-testid="photo-credits">Exercise photos are freely licensed stills: videos by Goulart on wger.de (CC BY-SA 4.0) and photographs by George Stepanek, Aliva Sahoo, Tyler Read, Nenad Stojkovic, Shixart1985 and PTPioneer (CC BY / CC BY-SA), stills from a Colossus Fitness video (CC BY 3.0); Cable Push Down (Straight Bar) and Cable Rope Tricep Extension have their own photos (George Stepanek, CC BY-SA 3.0; Shixart1985, CC BY 2.0), and U.S. Navy / U.S. Marine Corps photos (public domain). Incline Dumbbell Tricep Extension, Incline Smith Machine Barbell Press and Machine Chest Press use Everkinetic line illustrations (CC BY-SA 3.0) restyled for VELA — no freely licensed photo was found. Pec Deck uses an original line drawing made for VELA. The Tips tab is based on Max-OT by Jeff Willet, AST Sports Science (rewritten in our own words). Flat Barbell Bench Press and Cable Push Down (Straight Bar) also have looping demos generated with ChatGPT. Smith Machine Back Squat and Smith Machine Front Squat use generated demo photos. Machine Lateral Raise uses a photo provided for VELA. Food data comes from Open Food Facts (openfoodfacts.org), available under the Open Database License (ODbL); the barcode scanner uses ZXing (Apache 2.0). Dumbbell Pullover, Straight-Arm Pulldown, Reverse Hyper, Cable Lateral Raise, Calf Raises on Leg Press, Low Cable Fly, Cable Crunch and Pallof Press have no freely licensed photo of the right equipment yet, so they show an icon. We did not use free-exercise-db images — those were scraped and are not free to reuse.</p>
       </div>
       <div class="sheet-actions"><button type="button" class="btn pri" data-action="close-sheet">Done</button></div>
     </div>`);
@@ -4198,7 +4219,7 @@
     }
     if (view !== "days-setup" && view !== "workout") {
       const saved = s.uiTab;
-      if (saved && ["home", "program", "progress", "checkin", "settings"].includes(saved)) {
+      if (saved && ["home", "program", "progress", "checkin", "tips", "settings"].includes(saved)) {
         tab = saved;
         view = saved;
       }
