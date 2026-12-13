@@ -2,7 +2,7 @@
    (AST Sports Science). Written in our own words; no article text is copied. */
 (function () {
   window.VELA_TIPS = {
-    credit: "Based on Max-OT by Jeff Willet, AST Sports Science",
+    credit: "Based on Max-OT by Jeff Willet, article by Paul Delia (AST Sports Science)",
     url: "https://ast-ss.com/max-ot/max-ot-week-2/",
     intro: "Week 2 of Max-OT: how to warm up, which sets matter, and what to skip.",
     sections: [

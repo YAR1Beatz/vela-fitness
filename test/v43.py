@@ -77,7 +77,7 @@ with sync_playwright() as p:
         total = sum(n for _, n in secs)
         check(total >= 25, f"[{tag}] tip count", total)
         credit = page.evaluate("() => { const c = document.querySelector('[data-testid=\"tips-credit\"]'); const a = document.querySelector('[data-testid=\"tips-link\"]'); return [c.textContent, a.href, a.target]; }")
-        check(credit[0].startswith("Based on Max-OT by Jeff Willet, AST Sports Science") and credit[1] == "https://ast-ss.com/max-ot/max-ot-week-2/" and credit[2] == "_blank", f"[{tag}] credit line + article link", credit)
+        check(credit[0].startswith("Based on Max-OT by Jeff Willet, article by Paul Delia (AST Sports Science)") and credit[1] == "https://ast-ss.com/max-ot/max-ot-week-2/" and credit[2] == "_blank", f"[{tag}] credit line + article link", credit)
         overflow = page.evaluate("() => { const c = document.getElementById('content'); return [c.scrollWidth, c.clientWidth]; }")
         check(overflow[0] <= overflow[1] + 1, f"[{tag}] no horizontal overflow on Tips", overflow)
         page.screenshot(path=str(SHOTS / f"tips-top-{tag}.png"))
@@ -105,7 +105,7 @@ with sync_playwright() as p:
         check(page.locator('.tab-btn[aria-current="page"]').get_attribute("data-tab") == "tips", f"[{tag}] Tips stays after reload")
         # settings credits
         page.locator('[data-testid="tab-settings"]').tap(); page.wait_for_selector('[data-testid="settings-tab"]'); page.wait_for_timeout(500)
-        check("Max-OT by Jeff Willet, AST Sports Science" in page.evaluate("() => document.querySelector('#content [data-testid=\"photo-credits\"]').textContent"), f"[{tag}] Settings credits mention the Tips source")
+        check("Max-OT by Jeff Willet, article by Paul Delia (AST Sports Science)" in page.evaluate("() => document.querySelector('#content [data-testid=\"photo-credits\"]').textContent"), f"[{tag}] Settings credits mention the Tips source")
         # original tabs still work
         for t in ("home", "program", "progress", "checkin"):
             page.locator(f'[data-testid="tab-{t}"]').tap(); page.wait_for_timeout(500)
