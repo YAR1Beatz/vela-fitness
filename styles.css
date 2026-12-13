@@ -258,6 +258,8 @@ input, textarea, select {
 .deck-pane[data-i="2"] { left: 200%; }
 .deck-pane[data-i="3"] { left: 300%; }
 .deck-pane[data-i="4"] { left: 400%; }
+.deck-pane[data-i="5"] { left: 500%; }
+.deck-pane[data-i="6"] { left: 600%; }
 
 .content.has-pane-header { padding-top: 0; }
 .pane-header {
@@ -877,6 +879,11 @@ input, textarea, select {
   pointer-events: none;
   justify-content: flex-end;
 }
+/* v45: '#overlays .overlay { pointer-events: auto }' outranked the rule above, so the
+   invisible minimized overlay still covered the whole screen and ate every touch:
+   no scrolling (or tapping) the workout while the rest timer ran. */
+#overlays .rest-overlay.minimized { pointer-events: none; }
+#overlays .rest-overlay.minimized .rest-mini { pointer-events: auto; }
 .rest-overlay.minimized .rest-sheet {
   display: none;
 }
