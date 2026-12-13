@@ -2262,10 +2262,10 @@ button.program-name {
   color: var(--muted);
   font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
   white-space: nowrap;
-  padding: 0 2px;
+  padding: 0 1px;
   min-height: 0;
   border-radius: 999px;
   background: transparent;
@@ -2838,3 +2838,14 @@ html[data-theme="light"] .program-hero {
   --muted: #B9C8D8;
   color: #E7F2FA;
 }
+
+/* v43: Tips tab */
+.tips-page { padding: 0 var(--edge) 8px; }
+.tips-section { margin: 18px 0 0; }
+.tips-h { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 8px; font-size: 13px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-t); }
+.tips-h span { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); background: var(--card2); border-radius: 999px; padding: 2px 8px; }
+.tip-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 11px 14px 12px; margin: 0 0 8px; box-shadow: var(--shadow); }
+.tip-card b { display: block; font-size: 15px; font-weight: 700; color: var(--text); line-height: 1.25; }
+.tip-card p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.tips-credit { margin: 20px 2px 0; }
+.tips-credit a { color: var(--accent-t); text-decoration: underline; }
