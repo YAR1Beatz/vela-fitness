@@ -180,10 +180,34 @@
     return { reps: fallbackReps, weight: fallbackWeight };
   }
 
+  /* v46: the program's rep target for a slot wins over reps logged for the same exercise
+     in another program. A swapped-in exercise (slotReps) always keeps the slot's reps; an
+     exercise with a numeric range (Max-OT "4-6") only takes a last-logged rep count when it
+     falls inside that range. Only the suggestion changes, never logged data. */
+  function parseRepsRange(range) {
+    const m = /^\s*(\d+)\s*[-–]\s*(\d+)\s*$/.exec(String(range || ""));
+    return m ? [Number(m[1]), Number(m[2])] : null;
+  }
+
+  function programReps(ex, lastReps) {
+    const target = ex.programReps != null ? ex.programReps : ex.reps;
+    if (ex.slotReps && target != null) return target;
+    const r = parseRepsRange(ex.repsRange);
+    if (r && target != null && lastReps != null && (lastReps < r[0] || lastReps > r[1])) return target;
+    return lastReps;
+  }
+
+  /* Suggested reps/weight for an exercise that already lives in a workout. */
+  function suggestionForExercise(ex) {
+    const sug = suggestionFor(ex.name, ex.programReps, ex.programWeight);
+    return { reps: programReps(ex, sug.reps), weight: sug.weight };
+  }
+
   function buildExercise(src) {
     const catalog = C().findExercise(src.name);
     const thumb = src.thumb || (catalog && catalog.thumb) || "generic";
     const suggested = suggestionFor(src.name, src.reps, src.weight);
+    suggested.reps = programReps(src, suggested.reps);
     return {
       id: uid("ex"),
       key: canonKey(src.name),
@@ -196,6 +220,7 @@
       suggestedWeight: suggested.weight,
       programReps: src.reps,
       programWeight: src.weight,
+      programSets: src.sets || 3,
       repsRange: src.repsRange || "",
       sets: makeSets(src.sets || 3, suggested.reps, suggested.weight),
     };
@@ -532,14 +557,13 @@
     return readHistoryAll(exerciseKey).find((h) => h && h.sessionId === sessionId) || null;
   }
 
-  /* Volume of previous sets that line up with already-logged current sets.
-     If every current set is done, use the full previous session (extra past sets count). */
+  /* Volume of the previous sets that line up with the logged current sets, set number for
+     set number (v46: always like-for-like — a past session with more sets than today's
+     card no longer counts its extra sets, which used to show a false volume drop). */
   function comparablePreviousSetsVolume(currentSets, previousSets) {
     const current = currentSets || [];
     const previous = previousSets || [];
     if (!current.some((s) => s && s.done)) return { kg: 0, repsOnly: 0 };
-    const complete = current.length && current.every((s) => s && s.done);
-    if (complete) return setsVolume(previous);
     const subset = previous.map((s, i) => (current[i] && current[i].done ? s : null));
     return setsVolume(subset);
   }
@@ -651,7 +675,7 @@
 
   function applySuggestions(workout) {
     (workout.exercises || []).forEach((ex) => {
-      const sug = suggestionFor(ex.name, ex.programReps, ex.programWeight);
+      const sug = suggestionForExercise(ex);
       ex.suggestedReps = sug.reps;
       ex.suggestedWeight = sug.weight;
     });
@@ -665,7 +689,7 @@
     w.timerPaused = true;
     w.timerElapsedFinal = null;
     w.exercises.forEach((ex) => {
-      const sug = suggestionFor(ex.name, ex.programReps, ex.programWeight);
+      const sug = suggestionForExercise(ex);
       ex.suggestedReps = sug.reps;
       ex.suggestedWeight = sug.weight;
       ex.sets = ex.sets.map(() => emptySet());
@@ -743,7 +767,7 @@
       if (next === 5) applyFiveDaySplit(state);
       state.workouts.forEach((w) => {
         w.exercises.forEach((ex) => {
-          const sug = suggestionFor(ex.name, ex.programReps, ex.programWeight);
+          const sug = suggestionForExercise(ex);
           ex.suggestedReps = sug.reps;
           ex.suggestedWeight = sug.weight;
           if (keptNotes[ex.key]) ex.notes = keptNotes[ex.key];
@@ -1166,22 +1190,43 @@
     notify();
   }
 
-  function swapExercise(workoutId, exIndex, { name, alt, tempo, thumb, sets, reps, weight }) {
+  /* The sets / reps / rep range a workout slot has in the active program. */
+  function programSlot(workoutId, ex) {
+    let sets = ex && ex.programSets;
+    if (!sets) {
+      const base = PROGRAMS()[baseProgramId(activeProgramId())];
+      const pw = base && (base.workouts || []).find((x) => x.id === workoutId);
+      const pe = pw && (pw.exercises || []).find((x) => canonKey(x.name) === (ex && ex.key));
+      sets = pe && pe.sets;
+    }
+    if (!sets) sets = (ex && ex.sets && ex.sets.length) || 3;
+    const reps = ex && ex.programReps != null ? ex.programReps : (ex && ex.suggestedReps != null ? ex.suggestedReps : null);
+    return { sets, reps, repsRange: (ex && ex.repsRange) || "" };
+  }
+
+  /* v46: swapping keeps the slot's sets, reps and rep range from the active program.
+     The new exercise only brings its own name, tempo, picture and weight (its last logged
+     weight, or the library default). Any sets / reps passed in are ignored on purpose. */
+  function swapExercise(workoutId, exIndex, { name, alt, tempo, thumb, weight }) {
     const w = workoutById(workoutId);
     if (!w) return;
     const prev = w.exercises[exIndex];
     if (!prev) return;
     const catalog = C().findExercise(name);
+    const slot = programSlot(workoutId, prev);
     const src = {
       name,
       alt: alt != null ? alt : "",
       tempo: tempo || (catalog && catalog.tempo) || [3, 0, 1, 1],
-      sets: sets || (prev.sets && prev.sets.length) || 3,
-      reps: reps != null ? reps : (catalog && catalog.defaultReps) || 10,
+      sets: slot.sets,
+      reps: slot.reps != null ? slot.reps : ((catalog && catalog.defaultReps) || 10),
       weight: weight !== undefined ? weight : (catalog ? catalog.defaultWeight : null),
-      thumb: thumb || (catalog && catalog.thumb) || "generic",      repsRange: (catalog && catalog.repsRange) || "",
+      thumb: thumb || (catalog && catalog.thumb) || "generic",
+      repsRange: slot.repsRange,
+      slotReps: true,
     };
     const next = buildExercise(src);
+    next.slotReps = true;
     next.id = prev.id;
     w.exercises[exIndex] = next;
     saveNow();
@@ -1200,7 +1245,8 @@
       sets: sets || 3,
       reps: reps != null ? reps : 10,
       weight: weight !== undefined ? weight : (catalog ? catalog.defaultWeight : null),
-      thumb: thumb || (catalog && catalog.thumb) || "generic",      repsRange: (catalog && catalog.repsRange) || "",
+      thumb: thumb || (catalog && catalog.thumb) || "generic",
+      repsRange: (catalog && catalog.repsRange) || "",
     };
     const ex = buildExercise(src);
     w.exercises.push(ex);
@@ -1263,9 +1309,17 @@
     return !!(h && (h.sets || []).some(historySetLogged));
   }
 
-  function previousSession(exerciseKey, exceptSessionId) {
-    const list = readHistoryAll(exerciseKey);
-    return list.find((h) => (!exceptSessionId || h.sessionId !== exceptSessionId) && historyEntryLogged(h)) || null;
+  /* "Last time" for an exercise. With a programId, the latest session logged in that same
+     program wins; only when there is none does it fall back to the latest session from any
+     program (older saved sessions carry no programId and count as "any"). */
+  function previousSession(exerciseKey, exceptSessionId, programId) {
+    const list = readHistoryAll(exerciseKey).filter((h) => (!exceptSessionId || h.sessionId !== exceptSessionId) && historyEntryLogged(h));
+    if (programId) {
+      const base = baseProgramId(programId);
+      const same = list.find((h) => h.programId && baseProgramId(h.programId) === base);
+      if (same) return same;
+    }
+    return list[0] || null;
   }
 
   /* Overload rule: compare this set to the same set number in the previous session.
@@ -1295,26 +1349,38 @@
     return null;
   }
 
+  /* The set of the previous session that set number `setIndex` is compared with (v46).
+     Normally the same set number. If last time had fewer sets (or that set was not logged),
+     it is the closest earlier logged set of that session — e.g. today's set 2 against last
+     time's only set — so every logged set gets a kg / reps arrow instead of a bare check. */
+  function previousSetFor(prev, setIndex) {
+    const sets = (prev && prev.sets) || [];
+    for (let i = Math.min(setIndex, sets.length - 1); i >= 0; i--) {
+      if (historySetLogged(sets[i])) return sets[i];
+    }
+    return null;
+  }
+
   function setOverload(ex, setIndex, sessionId) {
     const set = ex && ex.sets[setIndex];
     if (!set || !set.done) return null;
-    const prev = previousSession(ex.key, sessionId);
+    const prev = previousSession(ex.key, sessionId, activeProgramId());
     if (!prev) return null;
-    return compareSet(set, (prev.sets || [])[setIndex]);
+    return compareSet(set, previousSetFor(prev, setIndex));
   }
 
   function sessionSetOverload(entry, older) {
     if (!entry || !older) return [];
-    return (entry.sets || []).map((s, i) => compareSet(s, (older.sets || [])[i]));
+    return (entry.sets || []).map((s, i) => compareSet(s, historySetLogged(s) ? previousSetFor(older, i) : (older.sets || [])[i]));
   }
 
   function exerciseOverloadSummary(ex, sessionId) {
-    const prev = previousSession(ex.key, sessionId);
+    const prev = previousSession(ex && ex.key, sessionId, activeProgramId());
     if (!prev || !ex) return null;
     let dW = 0, nW = 0, dR = 0, nR = 0;
     ex.sets.forEach((s, i) => {
       if (!s.done) return;
-      const p = (prev.sets || [])[i];
+      const p = previousSetFor(prev, i);
       if (!p) return;
       if (s.weight != null && p.weight != null) {
         dW += s.weight - p.weight;
@@ -1666,6 +1732,9 @@
     return `${Math.round(Number(value) || 0)}Kg`;
   }
 
+  /* v46: the volume line is plain text ("+80 kg vs last"), no arrow and no red/green:
+     it describes the amount, while the kg / reps arrows per set carry the progress signal.
+     "sign" is kept for callers and tests only. */
   function volumeCompare(current, previous) {
     if (!previous) return null;
     const ck = current && current.kg || 0;
@@ -1674,14 +1743,14 @@
     const pr = previous.repsOnly || 0;
     if (!pk && !pr) return null;
     if (pk || ck) {
-      if (!kgEqual(ck, pk) && ck > pk) return { sign: "up", text: `↑ +${Math.round(ck - pk)}Kg vs last`, delta: ck - pk };
-      if (!kgEqual(ck, pk) && ck < pk) return { sign: "down", text: `↓ ${Math.round(ck - pk)}Kg vs last`, delta: ck - pk };
-      if (cr > pr) return { sign: "up", text: `↑ +${Math.round(cr - pr)} reps vs last`, delta: 0 };
-      if (cr < pr) return { sign: "down", text: `↓ ${Math.round(cr - pr)} reps vs last`, delta: 0 };
+      if (!kgEqual(ck, pk) && ck > pk) return { sign: "up", text: `+${Math.round(ck - pk)} kg vs last`, delta: ck - pk };
+      if (!kgEqual(ck, pk) && ck < pk) return { sign: "down", text: `−${Math.round(pk - ck)} kg vs last`, delta: ck - pk };
+      if (cr > pr) return { sign: "up", text: `+${Math.round(cr - pr)} reps vs last`, delta: 0 };
+      if (cr < pr) return { sign: "down", text: `−${Math.round(pr - cr)} reps vs last`, delta: 0 };
       return { sign: "same", text: "Same volume as last", delta: 0 };
     }
-    if (cr > pr) return { sign: "up", text: `↑ +${Math.round(cr - pr)} reps vs last`, delta: 0 };
-    if (cr < pr) return { sign: "down", text: `↓ ${Math.round(cr - pr)} reps vs last`, delta: 0 };
+    if (cr > pr) return { sign: "up", text: `+${Math.round(cr - pr)} reps vs last`, delta: 0 };
+    if (cr < pr) return { sign: "down", text: `−${Math.round(pr - cr)} reps vs last`, delta: 0 };
     return { sign: "same", text: "Same volume as last", delta: 0 };
   }
 
@@ -1694,7 +1763,7 @@
   }
 
   function previousExerciseVolume(ex, sessionId) {
-    const prev = previousSession(ex && ex.key, sessionId);
+    const prev = previousSession(ex && ex.key, sessionId, activeProgramId());
     if (!prev) return null;
     return comparablePreviousSetsVolume(ex && ex.sets, prev.sets);
   }
@@ -2566,6 +2635,7 @@
     workoutVolume,
     previousWorkoutVolume,
     volumeCompare,
+    programSlot,
     comparablePreviousSetsVolume,
     historyEntryForSession,
     setsVolume,
@@ -2583,6 +2653,7 @@
     trackSets,
     upsertSessionHistory,
     previousSession,
+    previousSetFor,
     compareSet,
     setOverload,
     sessionSetOverload,

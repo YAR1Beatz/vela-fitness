@@ -357,8 +357,9 @@ def main():
         check(overflow.get("ok"), "set pills do not overflow the card at 440", str(overflow))
 
         # volume badge
+        # v46: the volume "vs last" line is neutral text with no arrow badge
         vol_badge = page.locator('[data-testid="volume-vs-last-0"] .badge')
-        check(vol_badge.count() == 1, "volume compare shows a badge")
+        check(vol_badge.count() == 0, "volume compare is text only (no badge since v46)")
 
         page.screenshot(path=str(SHOTS / "set-pills.png"), full_page=False)
 
