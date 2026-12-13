@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "45";
-  const VELA_CACHE = "vela-v45";
+  const VELA_VERSION = "46";
+  const VELA_CACHE = "vela-v46";
 
   let view = "home";
   let tab = "home";
@@ -142,9 +142,10 @@
     return { cls: "check", char: "✓", label: "Logged" };
   }
 
-  function overloadBadge(sign) {
+  function overloadBadge(sign, labelOverride) {
     if (!sign) return "";
     const mark = overloadMark(sign);
+    if (labelOverride) mark.label = labelOverride;
     const icons = {
       up: '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 2.35c.4 0 .77.18 1.02.5l7.15 8.5c.52.62.08 1.55-.77 1.55H13v5.25c0 .66-.54 1.2-1.2 1.2H8.2c-.66 0-1.2-.54-1.2-1.2V12.9H2.6c-.85 0-1.29-.93-.77-1.55l7.15-8.5A1.3 1.3 0 0 1 10 2.35z"/></svg>',
       down: '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 17.65c-.4 0-.77-.18-1.02-.5l-7.15-8.5C1.31 8.03 1.75 7.1 2.6 7.1H7V1.85C7 1.19 7.54.65 8.2.65h3.6c.66 0 1.2.54 1.2 1.2V7.1h4.4c.85 0 1.29.93.77 1.55l-7.15 8.5a1.3 1.3 0 0 1-1.02.5z"/></svg>',
@@ -159,7 +160,10 @@
     if (set.done) {
       const sign = D().setOverload(ex, setIndex, workout && workout.sessionId);
       const label = D().formatLogged(set.weight, set.reps);
-      const badge = overloadBadge(sign || "check");
+      /* v46: every logged set gets the green up / yellow = / red down badge. With nothing to
+         compare against yet (first time this exercise is logged) the set is the baseline: yellow
+         "=" instead of the old grey check. */
+      const badge = sign ? overloadBadge(sign) : overloadBadge("same", "First time logged: baseline for next time");
       return `<span class="chip-label">${esc(label)}</span>${badge}`;
     }
     const reps = ex.suggestedReps != null ? ex.suggestedReps : 8;
@@ -919,7 +923,8 @@
   function volumeCompareHtml(cmp, testid) {
     if (!cmp) return `<div class="vol-cmp first" data-testid="${esc(testid)}">First session</div>`;
     const text = String(cmp.text || "").replace(/^[↑↓=]\s*/, "");
-    return `<div class="vol-cmp ${esc(cmp.sign)}" data-testid="${esc(testid)}">${overloadBadge(cmp.sign)}<span>${esc(text)}</span></div>`;
+    /* Text only: no arrow icon and a neutral colour, so it never reads as an up/down signal. */
+    return `<div class="vol-cmp neutral" data-sign="${esc(cmp.sign)}" data-testid="${esc(testid)}"><span>${esc(text)}</span></div>`;
   }
 
   function exerciseCard(ex, exIndex, workout) {
@@ -3353,7 +3358,7 @@
       alt: "",
       tempo: catalog && catalog.tempo,
       thumb: catalog && catalog.thumb,
-      reps: catalog && catalog.defaultReps,
+      /* Sets and reps are not passed: the swapped-in exercise keeps the slot's program sets/reps. */
       weight: catalog && catalog.defaultWeight,
     });
     closeSheet();

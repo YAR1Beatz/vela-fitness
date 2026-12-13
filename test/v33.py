@@ -119,7 +119,8 @@ def run(p, w, h, tag):
     names = page.evaluate("window.VELA_DATA.get().workouts.find(w => w.id === 'arms').exercises.map(e => e.name)")
     check(names[ri] == NAME, f"[{tag}] swapped in for Lateral Raise", names)
     ex = page.evaluate(f"window.VELA_DATA.get().workouts.find(w => w.id === 'arms').exercises[{ri}]")
-    check(ex.get("repsRange") == "10-15" and ex.get("suggestedReps") == 12, f"[{tag}] added with 10–15 range and 12 suggested reps", ex)
+    # v46: a swapped-in exercise keeps the slot's program sets/reps (Lateral Raise slot: 3 x 12, no rep range), not the library's 10-15 range
+    check(ex.get("repsRange") == "" and ex.get("suggestedReps") == 12 and len(ex.get("sets") or []) == 3, f"[{tag}] swapped in with the slot's 3 x 12 (library 10–15 range not applied)", ex)
 
     page.wait_for_selector(f'[data-testid="ex-demo-{ri}"]')
     page.wait_for_function(

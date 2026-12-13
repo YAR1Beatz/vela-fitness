@@ -115,7 +115,7 @@ def main():
         check(m["badge"] and 17 <= m["badge"]["w"] <= 20 and 17 <= m["badge"]["h"] <= 20, "badge disc is ~18px", str(m.get("badge")))
         check(m["svg"] and 11 <= m["svg"]["w"] <= 13 and 11 <= m["svg"]["h"] <= 13, "arrow is ~12px", str(m.get("svg")))
         check(m["midDelta"] is not None and m["midDelta"] <= 1.0, "badge is vertically centered with pill text", str(m.get("midDelta")))
-        check(m["vol"] and 17 <= m["vol"]["w"] <= 20, "volume badge is ~18px", str(m.get("vol")))
+        check(m["vol"] is None, "volume line has no badge since v46 (text only)", str(m.get("vol")))
         check(m["overload"] and 17 <= m["overload"]["w"] <= 20, "overload-line badge is ~18px", str(m.get("overload")))
         page.screenshot(path=str(SHOTS / "set-pills.png"), full_page=False)
         browser.close()

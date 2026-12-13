@@ -1533,9 +1533,8 @@ input, textarea, select {
   align-items: center;
   gap: 8px;
 }
-.vol-cmp.up { color: var(--up); }
-.vol-cmp.down { color: var(--down); }
-.vol-cmp.same, .vol-cmp.first { color: var(--same); }
+/* v46: the volume line is neutral text, never red/green (the kg / reps arrows carry the signal). */
+.vol-cmp, .vol-cmp.neutral, .vol-cmp.first { color: var(--muted); }
 .chip-row {
   display: flex;
   gap: 8px;
