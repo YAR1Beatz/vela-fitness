@@ -1,4 +1,4 @@
-const CACHE = "vela-v46";
+const CACHE = "vela-v47";
 const ASSETS = [
   "./",
   "./index.html",

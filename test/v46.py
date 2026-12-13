@@ -102,8 +102,8 @@ with sync_playwright() as p:
     b, c, page, errs = boot(p)
     if not REPRO:
         v = page.evaluate("() => [window.VELA_APP.version, window.VELA_APP.cache]")
-        check(v == ["46", "vela-v46"], "version 46 / cache vela-v46", v)
-        check('"vela-v46"' in page.evaluate("() => fetch('sw.js').then(r => r.text())"), "sw.js caches vela-v46")
+        check(int(v[0]) >= 46 and v[1] == "vela-v" + v[0], "version 46+ / matching cache", v)
+        check(('"vela-v%s"' % v[0]) in page.evaluate("() => fetch('sw.js').then(r => r.text())"), "sw.js cache matches the app version")
     page.evaluate(SEED); reload(page)
 
     # ---- 1. Max-OT program = the schedule's working sets and rep ranges (every day) ----
