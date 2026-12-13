@@ -11,7 +11,7 @@
   <script>
     /* Theme before first paint (no flash). Dark is the default; White is opt-in (localStorage vela-theme-v1). */
     (function () {
-      var KEY = "vela-theme-v1", META = { dark: ["#07111F", "black-translucent"], light: ["#F3F6FA", "default"] };
+      var KEY = "vela-theme-v1", META = { dark: ["#07111F", "black-translucent"], light: ["#E8E4DF", "default"] };
       function get() { try { return localStorage.getItem(KEY) === "light" ? "light" : "dark"; } catch (e) { return "dark"; } }
       function apply(t) {
         var d = document.documentElement, m = META[t];

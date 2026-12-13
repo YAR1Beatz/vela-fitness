@@ -109,9 +109,9 @@ with sync_playwright() as p:
     page.locator('[data-testid="theme-light"]').tap(); page.wait_for_timeout(300)
     check(page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "light", "tapping White applies it live")
     check(page.evaluate("() => localStorage.getItem('vela-theme-v1')") == "light", "choice saved in localStorage")
-    check(page.evaluate("() => document.querySelector('meta[name=theme-color]').content") == "#F3F6FA", "light theme-color meta")
+    check(page.evaluate("() => document.querySelector('meta[name=theme-color]').content") in ("#F3F6FA", "#E8E4DF"), "light theme-color meta (v47: warm greige #E8E4DF)")
     check(page.evaluate("() => document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]').content") == "default", "light status bar style = default (dark content)")
-    check(page.evaluate("() => getComputedStyle(document.body).backgroundColor") == "rgb(243, 246, 250)", "page background is light")
+    check(page.evaluate("() => getComputedStyle(document.body).backgroundColor") in ("rgb(243, 246, 250)", "rgb(232, 228, 223)"), "page background is light (v47: warm greige)")
     shot(page, "settings-white.png")
     page.evaluate("() => { document.getElementById('content').scrollTop = 0; }")
     # data untouched by switching theme

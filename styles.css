@@ -2869,3 +2869,63 @@ html[data-theme="light"] .program-hero {
 .source-dialog .source-title { margin: 10px 0 4px; font-size: 14px; color: var(--muted); font-style: italic; }
 .source-dialog .source-note { margin: 0 0 14px; font-size: 12.5px; color: var(--faint); }
 .source-link { display: flex; align-items: center; justify-content: center; width: 100%; text-decoration: none; }
+
+/* ===== v47: White theme separates boxes by FILL, not borders.
+   Warm greige page, near-white cards, a darker taupe "hero" (Home streak card) with
+   off-white tiles inside, very rounded corners, no visible card borders, soft shadows.
+   VELA teal stays the accent. Dark theme is untouched (everything is scoped to light). ===== */
+html[data-theme="light"] {
+  --bg: #E8E4DF;
+  --bg2: #FBFAF8;
+  --card: #F8F6F3;
+  --card2: #EFEBE6;
+  --hero: #DCD5CD;
+  --border: #DDD6CE;
+  --text: #171513;
+  --muted: #57514A;
+  --faint: #5E5850;
+  --accent-t: #05645A;
+  --accent2-t: #05645A;
+  --bar-track: #E5DED6;
+  --img-bg: #ECE7E1;
+  --tile-press: #E3F1EC;
+  --info-bg: rgba(5, 100, 90, 0.07);
+  --shadow: 0 1px 2px rgba(58, 44, 30, 0.04), 0 6px 18px rgba(58, 44, 30, 0.05);
+  --tabbar-bg: rgba(250, 248, 245, 0.97);
+  --tabbar-border: transparent;
+  --tabbar-shadow: 0 10px 30px rgba(58, 44, 30, 0.16), 0 2px 6px rgba(58, 44, 30, 0.06);
+  --up: #076E46;
+  --down: #B42A39;
+  --amber: #8A5807;
+  --same: #56616E;
+  --logged-bg: #EFEBE6;
+  --logged-border: #E2DBD3;
+  --logged-text: #57514A;
+  --gap: 14px;
+}
+@media (min-width: 520px) {
+  html[data-theme="light"] body { background: #DFDAD4; }
+}
+html[data-theme="light"] .card,
+html[data-theme="light"] .tile,
+html[data-theme="light"] .dash-card,
+html[data-theme="light"] .workout-vol { border-color: transparent; }
+html[data-theme="light"] .dash-card { border-radius: 28px; }
+html[data-theme="light"] .card { border-radius: 24px; }
+html[data-theme="light"] .tile { border-radius: 22px; }
+html[data-theme="light"] .workout-vol { border-radius: 20px; box-shadow: var(--shadow); }
+/* Hero: the Home streak card is the darker tone; its tiles and check-in row are lighter so they pop. */
+html[data-theme="light"] .dash-card[data-testid="stats-card"] { background: var(--hero); box-shadow: none; }
+html[data-theme="light"] .dash-card[data-testid="stats-card"] .seg-bar > i:not(.on) { background: rgba(58, 44, 30, 0.14); }
+html[data-theme="light"] .dash-tile,
+html[data-theme="light"] .checkin-row {
+  background: var(--card);
+  border-color: transparent;
+  border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(58, 44, 30, 0.05);
+}
+/* Exercise-card tab ("alternative") matches the card fill instead of a bordered grey tab. */
+html[data-theme="light"] .alt { background: var(--card2); border-color: transparent; }
+
+/* Inner stat boxes on a near-white card get the light taupe fill instead of a hairline border. */
+html[data-theme="light"] .chart-avgs > div { background: var(--card2); border-color: transparent; }
