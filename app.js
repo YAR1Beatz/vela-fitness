@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "44";
-  const VELA_CACHE = "vela-v44";
+  const VELA_VERSION = "45";
+  const VELA_CACHE = "vela-v45";
 
   let view = "home";
   let tab = "home";
@@ -1246,6 +1246,7 @@
     const rootId = ROOT_VIEWS.includes(view) ? view : (ROOT_VIEWS.includes(tab) ? tab : "home");
     first.dataset.pane = rootId;
     first.dataset.i = String(ROOT_VIEWS.indexOf(rootId));
+    first.style.left = (ROOT_VIEWS.indexOf(rootId) * 100) + "%";
     first.addEventListener("scroll", onWorkoutScrollForRest, { passive: true });
     panes[rootId] = first;
     setTrackIdx(paneIndex(first));
@@ -1258,6 +1259,7 @@
     el.className = "content deck-pane";
     el.dataset.pane = id;
     el.dataset.i = String(ROOT_VIEWS.indexOf(id));
+    el.style.left = (ROOT_VIEWS.indexOf(id) * 100) + "%";
     el.setAttribute("inert", "");
     el.setAttribute("aria-hidden", "true");
     el.addEventListener("scroll", onWorkoutScrollForRest, { passive: true });
@@ -2579,6 +2581,49 @@
     restScrollAnchor = contentEl() ? contentEl().scrollTop : 0;
     applyRestMiniSpace();
     bindRestSheetDrag();
+    bindRestScrimScroll();
+  }
+
+  /* v45: the expanded rest timer covers the page with a dimmed overlay, so a finger
+     on it could not scroll the workout (iOS had nothing to scroll there). Now a
+     vertical drag or wheel on the dimmed area minimizes the timer and scrolls the
+     page by the same amount; a plain tap still minimizes it as before. */
+  function bindRestScrimScroll() {
+    const overlay = restOverlay();
+    if (!overlay || overlay.__scrimScroll) return;
+    overlay.__scrimScroll = true;
+    const onScrim = (t) => !!(t && t.closest && !t.closest(".rest-sheet, .rest-mini"));
+    const active = () => restTimer && !restTimer.minimized && !overlay.classList.contains("minimized");
+    let lastY = null, moved = 0;
+    const scrollBy = (dy) => {
+      const c = contentEl();
+      if (c && dy) c.scrollTop = c.scrollTop + dy;
+    };
+    overlay.addEventListener("touchstart", (e) => {
+      if (!active() || !onScrim(e.target) || e.touches.length !== 1) { lastY = null; return; }
+      lastY = e.touches[0].clientY; moved = 0;
+    }, { passive: true });
+    overlay.addEventListener("touchmove", (e) => {
+      if (lastY == null || e.touches.length !== 1) return;
+      const y = e.touches[0].clientY;
+      const dy = lastY - y;
+      lastY = y;
+      moved += Math.abs(dy);
+      if (e.cancelable) e.preventDefault();
+      if (moved < 6) return;
+      if (restTimer && !restTimer.minimized) minimizeRest();
+      scrollBy(dy);
+    }, { passive: false });
+    const end = () => { lastY = null; };
+    overlay.addEventListener("touchend", end, { passive: true });
+    overlay.addEventListener("touchcancel", end, { passive: true });
+    overlay.addEventListener("wheel", (e) => {
+      if (!active() || !onScrim(e.target)) return;
+      if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+      if (e.cancelable) e.preventDefault();
+      minimizeRest();
+      scrollBy(e.deltaY);
+    }, { passive: false });
   }
 
   function patchRest() {
