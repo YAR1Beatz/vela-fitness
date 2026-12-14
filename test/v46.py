@@ -145,8 +145,9 @@ with sync_playwright() as p:
             show_card(page, "chest-supported-row", "2-swapped-exercise-keeps-slot.png")
         # next week: suggestions are recomputed; the slot's reps must still win over last-logged reps of the new exercise
         page.evaluate("""() => { const D = window.VELA_DATA; D.get().lastLogged['chest-supported-row'] = { reps: 8, weight: 40 }; D.advanceWeek(); }""")
-        ex = page.evaluate("(i) => { const e = window.VELA_DATA.workoutById('maxot-back').exercises[i]; return { sets: e.sets.length, range: e.repsRange, sr: e.suggestedReps, sw: e.suggestedWeight }; }", ci)
-        check(ex["sets"] == 2 and ex["sr"] == 6 and ex["range"] == "4-6", "after 'next week' the swapped slot still suggests 6 reps / 2 sets (not the 8 reps logged in Bro Split)", ex)
+        ex = page.evaluate("(i) => { const e = window.VELA_DATA.workoutById('maxot-back').exercises[i]; return { name: e.name, sets: e.sets.length, range: e.repsRange, sr: e.suggestedReps }; }", ci)
+        # v48: swaps last one session only - next week the slot is back to the program's exercise (2 sets, 4-6)
+        check(ex["name"] == "Cable Row" and ex["sets"] == 2 and ex["range"] == "4-6", "after 'next week' (v48) the swapped slot is back to the program's Cable Row, 2 sets, 4-6", ex)
         after = page.evaluate("() => JSON.stringify([window.VELA_DATA.get().history, window.VELA_DATA.get().lastLogged])")
         check(json.loads(after)[0] == json.loads(before)[0], "saved history is untouched by swapping / next week")
         # swap in Bro Split (not only Max-OT): slot 3 sets x 8 reps, library default of the new exercise is 12 reps with a 12-15 range
