@@ -108,7 +108,7 @@
   }
   function saveCustomFood(input) {
     const id = input.id || uid("my");
-    const basis = input.basis === "serving" ? "serving" : "100g";
+    const basis = input.basis === "serving" ? "serving" : input.basis === "100ml" ? "100ml" : "100g";
     let per100, serving = null;
     if (basis === "serving") {
       const g = Number(input.servingG) || 0;
@@ -121,21 +121,75 @@
       }
     } else {
       per100 = { kcal: input.kcal, p: input.p, c: input.c, f: input.f };
-      if (Number(input.servingG) > 0) serving = { g: Number(input.servingG), label: input.servingLabel || `${input.servingG} g` };
+      if (Number(input.servingG) > 0) serving = { g: Number(input.servingG), label: input.servingLabel || `${input.servingG} ${basis === "100ml" ? "ml" : "g"}` };
     }
     const food = { id, name: input.name, brand: "My food", basis, per100, perServing: basis === "serving" ? { kcal: input.kcal, p: input.p, c: input.c, f: input.f } : null, serving, source: "custom" };
+    if (basis === "100ml") food.perMl = true; /* v50: values are per 100 ml */
     load().foods[id] = food;
     save();
     return food;
   }
   function deleteCustomFood(id) {
     const f = getFood(id);
-    if (!f) return;
-    f.deleted = true; /* kept so logged items still show their name */
+    if (!f) return null;
     const s = load();
+    /* v50: snapshot so Undo puts it back exactly (incl. its place in Favourites / Recent) */
+    const snap = { id, fav: s.favourites.indexOf(id), recent: s.recents.indexOf(id) };
+    f.deleted = true; /* kept so logged items still show their name; logged entries are never touched */
     s.favourites = s.favourites.filter((x) => x !== id);
     s.recents = s.recents.filter((x) => x !== id);
     save();
+    return snap;
+  }
+  function restoreCustomFood(snap) {
+    if (!snap) return;
+    const f = getFood(snap.id);
+    if (!f) return;
+    delete f.deleted;
+    const s = load();
+    const put = (arr, i) => { if (i >= 0 && !arr.includes(snap.id)) arr.splice(Math.min(i, arr.length), 0, snap.id); };
+    put(s.favourites, snap.fav);
+    put(s.recents, snap.recent);
+    save();
+  }
+  /* v50: delete from My foods - confirm (with x), then Undo toast */
+  function askDeleteFood(id) {
+    const f = getFood(id);
+    if (!f) return;
+    const back = () => { if (addCtx) paintAdd(); else A().closeSheet(); };
+    A().showSheet(`<div class="dialog mf-dialog" role="dialog" aria-modal="true" data-testid="my-food-confirm">
+      <div class="mf-dlg-head"><h2>Delete “${esc(f.name)}”?</h2>
+        <button type="button" class="source-x" data-mf-x data-testid="my-food-confirm-close" aria-label="Close">${ICON.x}</button></div>
+      <p>It disappears from My foods${isFav(id) ? ", Favourites" : ""} and Recent. Food you already logged on past days stays as it is.</p>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-mf-cancel data-testid="my-food-confirm-cancel">Cancel</button>
+        <button type="button" class="btn danger" data-mf-ok data-testid="my-food-confirm-delete">Delete</button>
+      </div>
+    </div>`, { top: true });
+    const root = document.querySelector("[data-testid=my-food-confirm]");
+    root.querySelector("[data-mf-x]").addEventListener("click", back, { once: true });
+    root.querySelector("[data-mf-cancel]").addEventListener("click", back, { once: true });
+    root.querySelector("[data-mf-ok]").addEventListener("click", () => {
+      const snap = deleteCustomFood(id);
+      back();
+      A().showToast(`${f.name} deleted`, "Undo", () => {
+        restoreCustomFood(snap);
+        if (addCtx && document.querySelector("[data-testid=add-food-sheet]")) paintAdd();
+      });
+    }, { once: true });
+  }
+  /* v50: Favourites tab - remove the star (the food itself stays, works for searched foods too) */
+  function unfavourite(id) {
+    const s = load();
+    const i = s.favourites.indexOf(id);
+    if (i < 0) return;
+    s.favourites.splice(i, 1); save();
+    const f = getFood(id);
+    if (addCtx) paintAdd();
+    A().showToast(`${f ? f.name : "Food"} removed from favourites`, "Undo", () => {
+      const st = load(); if (!st.favourites.includes(id)) st.favourites.splice(Math.min(i, st.favourites.length), 0, id); save();
+      if (addCtx && document.querySelector("[data-testid=add-food-sheet]")) paintAdd();
+    });
   }
   function toggleFavourite(id) {
     const s = load();
@@ -147,6 +201,21 @@
   const isFav = (id) => load().favourites.includes(id);
 
   /* amount -> macros */
+  /* v50: kitchen units. 1 tsp = 5 ml, 1 tbsp = 15 ml. Default 1 ml = 1 g; a food may carry its own
+     density (g per ml) or have its values per 100 ml (perMl). Everything goes through ONE path:
+     amount -> quantity in the food's per-100 base (g, or ml for perMl foods) -> scale(per100, q / 100). */
+  const VOL_ML = { ml: 1, tsp: 5, tbsp: 15 };
+  const density = (food) => (Number(food && food.density) > 0 ? Number(food.density) : 1);
+  function baseQty(food, amount, unit) {
+    const a = Number(amount) || 0;
+    if (VOL_ML[unit]) { const ml = a * VOL_ML[unit]; return food.perMl ? ml : ml * density(food); }
+    return food.perMl ? a / density(food) : a; /* grams */
+  }
+  function gramsFor(food, amount, unit) {
+    if (unit === "serving") return null;
+    const q = baseQty(food, amount, unit);
+    return food.perMl ? q * density(food) : q;
+  }
   function macrosFor(food, amount, unit) {
     const a = Number(amount) || 0;
     if (unit === "serving") {
@@ -155,7 +224,7 @@
       if (g && food.per100) return scale(food.per100, (a * g) / 100);
       return { kcal: 0, p: 0, c: 0, f: 0 };
     }
-    return food.per100 ? scale(food.per100, a / 100) : { kcal: 0, p: 0, c: 0, f: 0 };
+    return food.per100 ? scale(food.per100, baseQty(food, a, unit) / 100) : { kcal: 0, p: 0, c: 0, f: 0 };
   }
   function scale(m, k) { return { kcal: m.kcal * k, p: m.p * k, c: m.c * k, f: m.f * k }; }
 
@@ -350,6 +419,7 @@
   let scanStop = null;
   const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const ICON = {
+    x: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
     trash: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.2 4.2h9.6M6.2 4.2V3h3.6v1.2M4.4 4.2 5 13h6l.6-8.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     left: `<svg width="20" height="20" viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M13.5 5.5 7.5 11l6 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     right: `<svg width="20" height="20" viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M8.5 5.5 14.5 11l-6 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -387,7 +457,7 @@
   function summaryInner(ymd, size) {
     const t = dayTotals(ymd);
     const tg = targets();
-    const left = tg.kcal - t.kcal;
+    const left = r0(tg.kcal) - r0(t.kcal); /* v50: from the shown (rounded) numbers, so eaten + left = target exactly */
     return `<div class="food-sum">
         <div class="food-ring-wrap">${ring(t.kcal, tg.kcal, size)}
           <div class="food-ring-txt"><b data-testid="food-kcal-eaten">${fmt(t.kcal, 0)}</b><span>of ${fmt(tg.kcal, 0)} kcal</span></div>
@@ -424,7 +494,7 @@
       const items = d[m.id] || [];
       const t = totals(items);
       const rows = items.map((it) => {
-        const amt = it.quick ? "Quick add" : it.unit === "serving" ? `${fmt(it.amount)} serving${it.amount === 1 ? "" : "s"}` : `${fmt(it.amount, 0)} g`;
+        const amt = it.quick ? "Quick add" : unitLabel(it.amount, it.unit);
         return `<div class="swipe-row food-swipe" data-food-swipe data-meal="${m.id}" data-id="${esc(it.id)}">
           <button type="button" class="swipe-actions" data-food="del-item" data-meal="${m.id}" data-id="${esc(it.id)}" data-testid="food-swipe-delete">${ICON.trash} Delete</button>
           <div class="swipe-front">
@@ -596,7 +666,7 @@
   function listRow(f, action) {
     const per = f.basis === "serving" && f.perServing
       ? `${fmt(f.perServing.kcal, 0)} kcal / serving`
-      : f.per100 ? `${fmt(f.per100.kcal, 0)} kcal / 100 g` : "";
+      : f.per100 ? `${fmt(f.per100.kcal, 0)} kcal / 100 ${f.perMl ? "ml" : "g"}` : "";
     return `<button type="button" class="food-row" data-food="${action || "pick"}" data-id="${esc(f.id)}" data-testid="food-result">
       <span class="fr-main"><span class="fr-name">${esc(f.name)}</span><span class="fr-meta">${esc(f.brand || "")}${f.brand ? " · " : ""}${esc(per)}</span></span>
       ${isFav(f.id) ? `<span class="fr-star">${ICON.star(true)}</span>` : ""}
@@ -652,18 +722,25 @@
       body = `<div class="food-list">${list.map((f) => listRow(f)).join("") || `<p class="empty">Foods you log show up here for quick re-adding.</p>`}</div>`;
     } else if (ctx.tab === "fav") {
       const list = s.favourites.map(getFood).filter((f) => f && !f.deleted);
-      body = `<div class="food-list">${list.map((f) => listRow(f)).join("") || `<p class="empty">Tap the star on a food to keep it here.</p>`}</div>`;
+      body = `<div class="food-list">${list.map((f) => `<div class="mf-row" data-testid="fav-row">${listRow(f)}<button type="button" class="mf-del mf-unfav" data-food="fav-remove" data-id="${esc(f.id)}" aria-label="Remove ${esc(f.name)} from favourites" data-testid="fav-remove">${ICON.star(true)}</button></div>`).join("") || `<p class="empty">Tap the star on a food to keep it here.</p>`}</div>`;
     } else {
       const list = customFoods();
       body = `<button type="button" class="add" data-food="new-food" data-testid="new-food">${ICON.plus} Create food</button>
-        <div class="food-list">${list.map((f) => listRow(f)).join("") || `<p class="empty">Add your own foods with calories and macros per 100 g or per serving.</p>`}</div>`;
+        <div class="food-list" data-testid="my-foods">${list.map((f) => `<div class="swipe-row food-swipe mf-swipe" data-myfood-swipe data-id="${esc(f.id)}" data-testid="my-food-row">
+          <button type="button" class="swipe-actions" data-food="myfood-del" data-id="${esc(f.id)}" tabindex="-1">Delete</button>
+          <div class="swipe-front"><div class="mf-row">${listRow(f)}<button type="button" class="mf-del" data-food="myfood-del" data-id="${esc(f.id)}" aria-label="Delete ${esc(f.name)}" data-testid="my-food-delete">${ICON.trash}</button></div></div>
+        </div>`).join("") || `<p class="empty">Add your own foods with calories and macros per 100 g or per serving.</p>`}</div>`;
     }
     A().showSheet(`<div class="sheet food-sheet kb-safe tall" data-testid="add-food-sheet">
       <div class="tracking-head"><h2>Add to ${esc(mealLbl)}</h2><button type="button" class="tracking-close" data-food="close" data-testid="close-add-food">Done</button></div>
       <div class="weight-ranges food-tabs">${tabs}</div>
       <div class="sheet-body">${body}</div>
     </div>`, { top: true });
+    { /* v50: keep the active tab (e.g. My foods, the last one) fully in view */
+      const bar = document.querySelector("[data-testid=add-food-sheet] .food-tabs"), on = bar && bar.querySelector(".wrange.on");
+      if (on && on.offsetLeft + on.offsetWidth > bar.clientWidth + bar.scrollLeft) bar.scrollLeft = on.offsetLeft + on.offsetWidth - bar.clientWidth + 8; }
     bindMealSwipes();
+    bindMyFoodSwipes();
     const form = document.querySelector("[data-food-search]");
     if (form) form.addEventListener("submit", (e) => { e.preventDefault(); runSearch(form.querySelector("[data-food-q]").value); });
   }
@@ -698,13 +775,16 @@
   function openAmount(food, opts) {
     const o = opts || {};
     const hasServing = !!(food.perServing || (food.serving && food.serving.g));
-    let unit = o.unit || (food.basis === "serving" ? "serving" : "g");
-    let amount = o.amount != null ? o.amount : unit === "serving" ? 1 : (food.serving && food.serving.g) || 100;
+    let unit = o.unit || (food.basis === "serving" ? "serving" : food.perMl ? "ml" : "g");
+    const defAmount = (u) => (u === "serving" || u === "tsp" || u === "tbsp" ? 1 : (food.serving && food.serving.g) || 100);
+    let amount = o.amount != null ? o.amount : defAmount(unit);
     const per = food.per100;
     const meal = o.meal || (addCtx && addCtx.meal) || "snacks";
     const paint = () => {
       const m = macrosFor(food, amount, unit);
-      return `<div class="amt-live" data-testid="amount-live">
+      const g = VOL_ML[unit] ? gramsFor(food, amount, unit) : null;
+      const conv = g != null ? `<p class="amt-conv" data-testid="amount-conv">${esc(unitLabel(amount, unit))}${unit !== "ml" ? ` = ${fmt(amount * VOL_ML[unit])} ml` : ""} ≈ ${fmt(g)} g${food.perMl || Number(food.density) > 0 ? "" : " (1 ml ≈ 1 g)"}</p>` : "";
+      return conv + `<div class="amt-live" data-testid="amount-live">
         <div><b data-testid="amount-kcal">${fmt(m.kcal, 0)}</b><span>kcal</span></div>
         <div><b>${fmt(m.p, 0)}</b><span>protein g</span></div>
         <div><b>${fmt(m.c, 0)}</b><span>carbs g</span></div>
@@ -716,14 +796,17 @@
         <button type="button" class="fav-btn${isFav(food.id) ? " on" : ""}" data-food="fav" data-id="${esc(food.id)}" aria-label="Favourite" data-testid="fav-toggle">${ICON.star(isFav(food.id))}</button>
       </div>
       <p class="amt-brand">${esc(food.brand || "")}${food.code ? ` · ${esc(food.code)}` : ""}</p>
-      ${per ? `<div class="per100" data-testid="per100"><span>Per 100 g</span><b>${fmt(per.kcal, 0)} kcal</b><b>P ${fmt(per.p)}</b><b>C ${fmt(per.c)}</b><b>F ${fmt(per.f)}</b></div>` : ""}
+      ${per ? `<div class="per100" data-testid="per100"><span>Per 100 ${food.perMl ? "ml" : "g"}</span><b>${fmt(per.kcal, 0)} kcal</b><b>P ${fmt(per.p)}</b><b>C ${fmt(per.c)}</b><b>F ${fmt(per.f)}</b></div>` : ""}
       <label class="field-label">Amount</label>
       <div class="amt-row">
         <input class="text-input" data-amt inputmode="decimal" value="${esc(String(fmt(amount)).replace(/\./g, ""))}" data-testid="amount-input">
-        <div class="weight-ranges unit-toggle">
-          <button type="button" class="wrange${unit === "g" ? " on" : ""}" data-unit="g"${per ? "" : " disabled"} data-testid="unit-g">g</button>
-          <button type="button" class="wrange${unit === "serving" ? " on" : ""}" data-unit="serving"${hasServing ? "" : " disabled"} data-testid="unit-serving">${food.serving && food.serving.label ? esc(shortServing(food.serving.label)) : "serving"}</button>
-        </div>
+      </div>
+      <div class="weight-ranges unit-toggle unit-row" data-testid="unit-picker">
+        <button type="button" class="wrange${unit === "g" ? " on" : ""}" data-unit="g"${per ? "" : " disabled"} data-testid="unit-g">g</button>
+        ${hasServing ? `<button type="button" class="wrange${unit === "serving" ? " on" : ""}" data-unit="serving" data-testid="unit-serving">${food.serving && food.serving.label ? esc(shortServing(food.serving.label)) : "serving"}</button>` : ""}
+        <button type="button" class="wrange${unit === "ml" ? " on" : ""}" data-unit="ml"${per ? "" : " disabled"} data-testid="unit-ml">ml</button>
+        <button type="button" class="wrange${unit === "tsp" ? " on" : ""}" data-unit="tsp"${per ? "" : " disabled"} data-testid="unit-tsp" aria-label="teaspoon">tsp</button>
+        <button type="button" class="wrange${unit === "tbsp" ? " on" : ""}" data-unit="tbsp"${per ? "" : " disabled"} data-testid="unit-tbsp" aria-label="tablespoon">tbsp</button>
       </div>
       <div data-amt-live>${paint()}</div>
       <div class="sheet-actions">
@@ -740,7 +823,7 @@
       if (b.disabled) return;
       const next = b.dataset.unit;
       if (next === unit) return;
-      if (next === "serving") amount = 1; else amount = (food.serving && food.serving.g) || 100;
+      amount = defAmount(next);
       unit = next;
       inp.value = String(fmt(amount)).replace(/\./g, "");
       root.querySelectorAll("[data-unit]").forEach((x) => x.classList.toggle("on", x.dataset.unit === unit));
@@ -760,6 +843,14 @@
       A().render();
       A().showToast(`${food.name} added`);
     });
+  }
+  /* v50: "2 tbsp", "1 tsp", "250 ml", "150 g", "1 serving" */
+  function unitLabel(amount, unit) {
+    const a = Number(amount) || 0;
+    if (unit === "serving") return `${fmt(a)} serving${a === 1 ? "" : "s"}`;
+    if (unit === "tsp" || unit === "tbsp") return `${fmt(a)} ${unit}`;
+    if (unit === "ml") return `${fmt(a, 0)} ml`;
+    return `${fmt(a, 0)} g`;
   }
   function shortServing(l) { const s = String(l); return s.length > 14 ? "serving" : s; }
 
@@ -805,9 +896,10 @@
       <label class="field-label">Values are</label>
       <div class="weight-ranges" data-cf-basis>
         <button type="button" class="wrange${basis === "100g" ? " on" : ""}" data-b="100g">Per 100 g</button>
+        <button type="button" class="wrange${basis === "100ml" ? " on" : ""}" data-b="100ml" data-testid="cf-basis-100ml">Per 100 ml</button>
         <button type="button" class="wrange${basis === "serving" ? " on" : ""}" data-b="serving">Per serving</button>
       </div>
-      <label class="field-label">Serving size in grams (optional)</label>
+      <label class="field-label">Serving size in g, or ml for drinks (optional)</label>
       <input class="text-input" data-cf-sg inputmode="decimal" placeholder="e.g. 250" value="${f.serving && f.serving.g ? esc(fmt(f.serving.g)) : ""}">
       <label class="field-label">Calories (kcal)</label>
       <input class="text-input" data-cf-kcal inputmode="decimal" value="${vals.kcal != null ? esc(fmt(vals.kcal, 0)) : ""}" data-testid="cf-kcal">
@@ -840,9 +932,8 @@
     });
     const del = root.querySelector("[data-cf-del]");
     if (del) del.addEventListener("click", () => {
-      deleteCustomFood(f.id);
-      A().showToast(`${f.name} deleted`, "Undo", () => { const x = getFood(f.id); if (x) { delete x.deleted; save(); } });
-      if (addCtx) { addCtx.tab = "mine"; paintAdd(); } else A().closeSheet();
+      if (addCtx) addCtx.tab = "mine";
+      askDeleteFood(f.id);
     });
   }
 
@@ -914,7 +1005,7 @@
   }
   function amountLabel(it) {
     if (it.quick) return `${fmt(it.kcal, 0)} kcal`;
-    return it.unit === "serving" ? `${fmt(it.amount)} serving${it.amount === 1 ? "" : "s"}` : `${fmt(it.amount, 0)} g`;
+    return unitLabel(it.amount, it.unit);
   }
   /* mode "add": preview + adjust before adding; mode "edit": rename, change amounts, remove items, delete. */
   function openMealSheet(id, mode) {
@@ -934,7 +1025,7 @@
     };
     const rowHtml = (r, i) => {
       const x = itemAt(r.it, r.amount);
-      const unit = r.it.quick ? "" : r.it.unit === "serving" ? "srv" : "g";
+      const unit = r.it.quick ? "" : r.it.unit === "serving" ? "srv" : (r.it.unit === "ml" || r.it.unit === "tsp" || r.it.unit === "tbsp") ? r.it.unit : "g";
       return `<div class="msi${r.on ? "" : " off"}" data-row="${i}" data-testid="meal-sheet-item">
         ${mode === "add" ? `<button type="button" class="msi-check${r.on ? " on" : ""}" data-toggle="${i}" aria-label="Include ${esc(r.it.name)}">${r.on ? "✓" : ""}</button>` : ""}
         <span class="msi-main"><span class="fi-name">${esc(r.it.name || "Quick add")}</span><span class="fi-meta" data-rowmeta="${i}">${fmt(x.kcal, 0)} kcal · P ${fmt(x.p, 0)} · C ${fmt(x.c, 0)} · F ${fmt(x.f, 0)}</span></span>
@@ -1006,6 +1097,29 @@
     if (!snap) return;
     if (addCtx) { addCtx.tab = "meals"; paintAdd(); } else A().closeSheet();
     A().showToast(`${snap.meal.name} deleted`, "Undo", () => { restoreMeal(snap); if (addCtx && document.querySelector("[data-testid=add-food-sheet]")) paintAdd(); });
+  }
+  /* v50: swipe left on a My foods row -> same confirm as the trash button */
+  function bindMyFoodSwipes() {
+    document.querySelectorAll("[data-myfood-swipe]").forEach((row) => {
+      const front = row.querySelector(".swipe-front");
+      let x0 = null, y0 = 0, dx = 0, pid = null;
+      row.addEventListener("pointerdown", (e) => { x0 = e.clientX; y0 = e.clientY; dx = 0; pid = e.pointerId; });
+      row.addEventListener("pointermove", (e) => {
+        if (x0 == null || e.pointerId !== pid) return;
+        if (Math.abs(e.clientY - y0) > 24 && dx > -8) { x0 = null; return; }
+        dx = Math.min(0, e.clientX - x0);
+        if (dx < -8) { front.style.transition = "none"; front.style.transform = `translateX(${Math.max(dx, -120)}px)`; row.classList.add("dragging"); }
+      });
+      const end = () => {
+        if (x0 == null) return;
+        x0 = null; front.style.transition = ""; front.style.transform = "";
+        const swiped = dx < -90;
+        setTimeout(() => row.classList.remove("dragging"), 0);
+        if (swiped) askDeleteFood(row.dataset.id);
+      };
+      row.addEventListener("pointerup", end);
+      row.addEventListener("pointercancel", end);
+    });
   }
   function bindMealSwipes() {
     document.querySelectorAll("[data-meal-swipe]").forEach((row) => {
@@ -1220,7 +1334,10 @@
     if (act === "add-tab") { addCtx.tab = btn.dataset.tab; paintAdd(); return; }
     if (act === "close") { stopScan(); addCtx = null; A().closeSheet(); return; }
     if (act === "back-to-add") { stopScan(); if (addCtx) paintAdd(); else A().closeSheet(); return; }
+    if (act === "myfood-del") { if (btn.closest(".dragging")) return; askDeleteFood(btn.dataset.id); return; }
+    if (act === "fav-remove") { unfavourite(btn.dataset.id); return; }
     if (act === "pick") {
+      if (btn.closest(".dragging")) return;
       const f = getFood(btn.dataset.id);
       if (!f) return;
       if (addCtx && addCtx.tab === "mine") { openCustomOrAmount(f); return; }
@@ -1288,6 +1405,8 @@
 
   window.VELA_FOOD = {
     MEALS, load, reset, save, homeCardHtml, renderPage, settingsHtml, progressHtml,
+    deleteCustomFood, restoreCustomFood, customFoods,
+    gramsFor, unitLabel, updateItem,
     dayTotals, targets, suggestTargets, setTargets, logFood, addItem, saveCustomFood, macrosFor,
     savedMeals, saveMealFromDay, updateMeal, deleteMeal, addMealItems, itemAt,
     searchOff, lookupBarcode, foodFromOff, openAdd, openScan, stopScan,
