@@ -2985,3 +2985,30 @@ html[data-theme="light"] .lu-name { background: var(--bg2); border-color: transp
 :root { --fat: #FACC15; }
 html[data-theme="light"] { --fat: #F5C518; }
 .mbar.f .mbar-track i { background: var(--fat); }
+
+/* ---------- v50: delete foods in My foods ---------- */
+.mf-row { display: flex; align-items: center; gap: 6px; }
+.mf-row > .food-row { flex: 1; min-width: 0; }
+.mf-del { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--danger); background: var(--card); border: 1px solid var(--border); }
+.mf-del:active { background: var(--tap-hl); }
+.mf-unfav { color: var(--amber); }
+.mf-swipe { position: relative; border-radius: 12px; touch-action: pan-y; }
+.mf-swipe .swipe-actions { border-radius: 12px; width: 88px; }
+.mf-swipe .swipe-front { transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.mf-swipe.open .swipe-front, .mf-swipe .swipe-front { margin-right: 0; }
+.mf-dlg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.mf-dlg-head h2 { margin-bottom: 8px; overflow-wrap: anywhere; }
+.mf-dialog .sheet-actions { display: flex; gap: 10px; }
+.mf-dialog .sheet-actions .btn { flex: 1; }
+html[data-theme="light"] .mf-del { background: var(--card); border-color: var(--border); }
+
+/* v50: kitchen units on the amount sheet */
+.unit-row { margin: 8px 0 0; flex-wrap: wrap; gap: 6px; }
+.unit-row .wrange { flex: 1 1 0; min-width: 52px; }
+.amt-conv { font-size: 12.5px; color: var(--muted); margin: 10px 2px -4px; }
+
+/* v50: Day plans (Home food card) - same pill as the v48 Lineups button */
+.dp-foot { display: flex; justify-content: flex-start; margin-top: 12px; }
+.dp-btn svg { width: 14px; height: 14px; }
+.dp-meta { font-size: 12px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dayplans-sheet .lu-load:disabled { opacity: 0.4; }
