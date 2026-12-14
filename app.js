@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "48";
-  const VELA_CACHE = "vela-v48";
+  const VELA_VERSION = "49";
+  const VELA_CACHE = "vela-v49";
 
   let view = "home";
   let tab = "home";
