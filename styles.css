@@ -2929,3 +2929,54 @@ html[data-theme="light"] .alt { background: var(--card2); border-color: transpar
 
 /* Inner stat boxes on a near-white card get the light taupe fill instead of a hairline border. */
 html[data-theme="light"] .chart-avgs > div { background: var(--card2); border-color: transparent; }
+
+/* ===== v48: Lineups (save / load a workout's swaps for one session) ===== */
+.ex-head-tools { display: flex; align-items: center; gap: 10px; }
+.btn-lineups {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 28px; padding: 0 10px; border-radius: 999px;
+  background: var(--card2); color: var(--muted);
+  font-size: 12px; font-weight: 650; letter-spacing: 0.01em;
+  border: 1px solid transparent;
+}
+.btn-lineups:active { background: var(--tap-hl); }
+.btn-lineups .lu-count {
+  font-style: normal; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px;
+  background: var(--accent); color: var(--accent-ink); font-size: 10px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.lineups-sheet .sheet-body { padding-bottom: 4px; }
+.lineups-sheet .source-head { margin-bottom: 4px; }
+.lineups-sheet .source-head h2 { margin-bottom: 0; }
+.lu-note { margin: 4px 0 10px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.lu-h { margin: 14px 0 8px; font-size: 11px; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+.lu-empty { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+.lu-swaps { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.lu-swaps li { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+.lu-swaps li em { font-style: normal; color: var(--accent-t); font-weight: 700; margin: 0 5px; }
+.lu-swaps li b { color: var(--text); font-weight: 650; }
+.lu-swaps.cur { background: var(--card2); border-radius: 14px; padding: 10px 12px; margin: 0 0 10px; }
+.lu-save { display: flex; flex-direction: column; gap: 8px; }
+.lu-name {
+  width: 100%; height: 44px; padding: 0 12px; border-radius: 14px; box-sizing: border-box;
+  background: var(--card); color: var(--text); border: 1.4px solid var(--border); font-size: 15px;
+  -webkit-user-select: text; user-select: text;
+}
+.lu-name::placeholder { color: var(--faint); }
+.lu-name:disabled, .lu-save .btn:disabled, .lu-reset:disabled { opacity: 0.45; }
+.lu-save .btn { width: 100%; }
+.lu-row {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 8px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 10px 10px 10px 14px;
+}
+.lu-main { flex: 1 1 auto; min-width: 0; }
+.lu-main > b { font-size: 14.5px; font-weight: 700; color: var(--text); }
+.lu-btns { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.lu-load { flex: 0 0 auto; width: auto; height: 38px; min-height: 0; padding: 0 16px; font-size: 13.5px; color: var(--accent-t); border-color: var(--accent); }
+.lu-del { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 999px; color: var(--muted); }
+.lu-del:active { background: var(--tap-hl); color: var(--danger); }
+.lu-reset { width: 100%; margin-top: 6px; }
+html[data-theme="light"] .btn-lineups { background: var(--card2); }
+html[data-theme="light"] .lineups-sheet { background: var(--card); }
+html[data-theme="light"] .lu-row { border-color: transparent; background: var(--bg2); box-shadow: 0 1px 2px rgba(58, 44, 30, 0.05); }
+html[data-theme="light"] .lu-name { background: var(--bg2); border-color: transparent; }

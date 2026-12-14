@@ -101,6 +101,14 @@
     const target = resolveProgramId(id);
     if (!all[baseProgramId(target)]) return s;
     if ((s.activeProgramId || s.programId) === target) return s;
+    /* v48: swaps are session-only, so leaving a program puts its unlogged swaps back
+       (remembered as "last session's swaps"). */
+    (s.workouts || []).forEach((w) => {
+      const sw = currentSwaps(w.id);
+      if (!sw.length || (w.exercises || []).some((ex, i) => slotOriginal(w, i) && hasLoggedSets(ex))) return;
+      rememberLastSwaps(w.id, sw);
+      revertSwaps(w, true);
+    });
     syncUp(s);
     if (!s.programs[target]) s.programs[target] = seedProgramFields(target);
     s.activeProgramId = target;
@@ -682,6 +690,12 @@
   }
 
   function resetWorkoutSession(w) {
+    /* v48: swaps last one session — the program's exercises come back. Logs stay where they are. */
+    const swapped = currentSwaps(w.id);
+    if (swapped.length) {
+      rememberLastSwaps(w.id, swapped);
+      revertSwaps(w, false);
+    }
     w.completedAt = null;
     w.sessionId = uid("ses");
     w.timerStartedAt = null;
@@ -755,12 +769,16 @@
       const keptHistory = s.history;
       const keptNotes = s.notes;
       const keptLast = s.lastLogged;
+      const keptLineups = s.lineups;
+      const keptLastSwaps = s.lastSwaps;
       const week = 1;
       const rest = s.restSeconds;
       state = seedState();
       state.history = keptHistory;
       state.notes = keptNotes;
       state.lastLogged = keptLast;
+      if (keptLineups) state.lineups = keptLineups;
+      if (keptLastSwaps) state.lastSwaps = keptLastSwaps;
       state.restSeconds = rest;
       state.week = week;
       state.daysPerWeek = next;
@@ -1190,6 +1208,176 @@
     notify();
   }
 
+  /* ===== v48: swaps last one session =====
+     A swapped-in exercise remembers the program exercise it replaced (ex.origin). When the next
+     session of the workout starts (next week, new cycle) every slot goes back to the program's
+     exercise. Logged history is keyed by exercise and is never touched. Swaps from older
+     versions carry no marker; they are detected by comparing with the program definition
+     (only when the slot's program exercise is gone from the workout) and reverted the same way.
+     Saved lineups (state.lineups) and the last session's swaps (state.lastSwaps) live next to
+     the other data, per program and workout. */
+  function programDefFor(workoutId) {
+    const s = get();
+    const base = baseProgramId(activeProgramId());
+    if (base === "bro-split" && Number(s.daysPerWeek) === 5) return null; /* 5-day layout moves exercises around */
+    const prog = PROGRAMS()[base];
+    return (prog && (prog.workouts || []).find((x) => x.id === workoutId)) || null;
+  }
+
+  function originSnapshot(ex) {
+    const slot = programSlot(null, ex);
+    return {
+      name: ex.name,
+      alt: ex.alt || "",
+      tempo: Array.isArray(ex.tempo) ? ex.tempo.slice() : [3, 0, 1, 1],
+      thumb: ex.thumb || "generic",
+      sets: slot.sets,
+      reps: ex.programReps != null ? ex.programReps : slot.reps,
+      weight: ex.programWeight != null ? ex.programWeight : null,
+      repsRange: ex.repsRange || "",
+    };
+  }
+
+  /* The program exercise a slot is meant to hold, or null if the slot already holds it. */
+  function slotOriginal(w, i) {
+    const ex = w && w.exercises[i];
+    if (!ex) return null;
+    if (ex.origin) return ex.origin;
+    const def = programDefFor(w.id);
+    const pe = def && def.exercises[i];
+    if (!pe) return null;
+    const progKeys = new Set(def.exercises.map((e) => canonKey(e.name)));
+    if (progKeys.has(canonKey(ex.name))) return null;
+    if (w.exercises.some((e) => canonKey(e.name) === canonKey(pe.name))) return null;
+    return pe;
+  }
+
+  function currentSwaps(workoutId) {
+    const w = workoutById(workoutId);
+    if (!w) return [];
+    const out = [];
+    w.exercises.forEach((ex, i) => {
+      const o = slotOriginal(w, i);
+      if (o) out.push({ slot: i, from: o.name, to: ex.name });
+    });
+    return out;
+  }
+
+  function hasLoggedSets(ex) {
+    return !!(ex && (ex.sets || []).some((st) => st && st.done));
+  }
+
+  function restoreSlot(w, i) {
+    const ex = w.exercises[i];
+    const o = slotOriginal(w, i);
+    if (!ex || !o) return false;
+    const next = buildExercise({
+      name: o.name, alt: o.alt || "", tempo: o.tempo, thumb: o.thumb,
+      sets: o.sets, reps: o.reps, weight: o.weight, repsRange: o.repsRange || "",
+    });
+    next.id = ex.id;
+    w.exercises[i] = next;
+    return true;
+  }
+
+  function lineupBucket(create) {
+    const s = get();
+    const pk = activeProgramId();
+    if (!s.lineups) { if (!create) return null; s.lineups = {}; }
+    if (!s.lineups[pk]) { if (!create) return null; s.lineups[pk] = {}; }
+    return s.lineups[pk];
+  }
+
+  function rememberLastSwaps(workoutId, swaps) {
+    if (!swaps || !swaps.length) return;
+    const s = get();
+    const pk = activeProgramId();
+    if (!s.lastSwaps) s.lastSwaps = {};
+    if (!s.lastSwaps[pk]) s.lastSwaps[pk] = {};
+    s.lastSwaps[pk][workoutId] = { at: new Date().toISOString(), swaps: swaps.map((x) => ({ from: x.from, to: x.to })) };
+  }
+
+  /* Put the program's exercises back (all slots, or only slots without logged sets). Returns how many were skipped. */
+  function revertSwaps(w, keepLogged) {
+    let skipped = 0;
+    w.exercises.forEach((ex, i) => {
+      if (!slotOriginal(w, i)) return;
+      if (keepLogged && hasLoggedSets(ex)) { skipped++; return; }
+      restoreSlot(w, i);
+    });
+    return skipped;
+  }
+
+  function listLineups(workoutId) {
+    const b = lineupBucket(false);
+    return ((b && b[workoutId]) || []).map((l) => ({ id: l.id, name: l.name, createdAt: l.createdAt, swaps: (l.swaps || []).slice() }));
+  }
+
+  function lastSwapsFor(workoutId) {
+    const s = get();
+    const r = s.lastSwaps && s.lastSwaps[activeProgramId()] && s.lastSwaps[activeProgramId()][workoutId];
+    return r && r.swaps && r.swaps.length ? { at: r.at, swaps: r.swaps.slice() } : null;
+  }
+
+  function autoLineupName(workoutId) {
+    const day = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/Copenhagen" });
+    const taken = new Set(listLineups(workoutId).map((l) => l.name));
+    let name = "Lineup " + day;
+    for (let n = 2; taken.has(name); n++) name = "Lineup " + day + " (" + n + ")";
+    return name;
+  }
+
+  function saveLineup(workoutId, name) {
+    const swaps = currentSwaps(workoutId).map((x) => ({ from: x.from, to: x.to }));
+    if (!swaps.length) return null;
+    const b = lineupBucket(true);
+    if (!b[workoutId]) b[workoutId] = [];
+    const entry = { id: uid("lu"), name: String(name || "").trim().slice(0, 40) || autoLineupName(workoutId), createdAt: new Date().toISOString(), swaps };
+    b[workoutId].unshift(entry);
+    saveNow();
+    notify();
+    return entry;
+  }
+
+  function deleteLineup(workoutId, id) {
+    const b = lineupBucket(false);
+    if (!b || !b[workoutId]) return false;
+    const n = b[workoutId].length;
+    b[workoutId] = b[workoutId].filter((l) => l.id !== id);
+    saveNow();
+    notify();
+    return b[workoutId].length < n;
+  }
+
+  /* Apply a list of swaps to THIS session only: program exercises first, then the swaps. */
+  function applySwapList(workoutId, swaps) {
+    const w = workoutById(workoutId);
+    if (!w) return { applied: 0, skipped: 0 };
+    let skipped = revertSwaps(w, true);
+    let applied = 0;
+    (swaps || []).forEach((sw) => {
+      const i = w.exercises.findIndex((ex, n) => canonKey((slotOriginal(w, n) || ex).name) === canonKey(sw.from));
+      if (i < 0) { skipped++; return; }
+      const ex = w.exercises[i];
+      if (canonKey(ex.name) === canonKey(sw.to)) return;
+      if (hasLoggedSets(ex)) { skipped++; return; }
+      swapExercise(workoutId, i, { name: sw.to });
+      applied++;
+    });
+    saveNow();
+    notify();
+    return { applied, skipped };
+  }
+
+  function resetSwaps(workoutId) {
+    const w = workoutById(workoutId);
+    if (!w) return { skipped: 0 };
+    const skipped = revertSwaps(w, true);
+    saveNow();
+    notify();
+    return { skipped };
+  }
+
   /* The sets / reps / rep range a workout slot has in the active program. */
   function programSlot(workoutId, ex) {
     let sets = ex && ex.programSets;
@@ -1214,6 +1402,7 @@
     if (!prev) return;
     const catalog = C().findExercise(name);
     const slot = programSlot(workoutId, prev);
+    const origin = slotOriginal(w, exIndex) || originSnapshot(prev);
     const src = {
       name,
       alt: alt != null ? alt : "",
@@ -1228,6 +1417,9 @@
     const next = buildExercise(src);
     next.slotReps = true;
     next.id = prev.id;
+    /* v48: remember the program exercise this slot belongs to, so the next session restores it.
+       Swapping back to that exercise just clears the marker. */
+    if (canonKey(origin.name) !== canonKey(name)) next.origin = origin;
     w.exercises[exIndex] = next;
     saveNow();
     notify();
@@ -2636,6 +2828,14 @@
     previousWorkoutVolume,
     volumeCompare,
     programSlot,
+    currentSwaps,
+    listLineups,
+    lastSwapsFor,
+    saveLineup,
+    deleteLineup,
+    applySwapList,
+    resetSwaps,
+    autoLineupName,
     comparablePreviousSetsVolume,
     historyEntryForSession,
     setsVolume,

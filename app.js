@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "47";
-  const VELA_CACHE = "vela-v47";
+  const VELA_VERSION = "48";
+  const VELA_CACHE = "vela-v48";
 
   let view = "home";
   let tab = "home";
@@ -94,6 +94,8 @@
     play: `<svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><path d="M9 6.2v13.6L20.2 13 9 6.2z" fill="currentColor"/></svg>`,
     target: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.5v2.2M8 12.3v2.2M1.5 8h2.2M12.3 8h2.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
     reset: `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.2 10a5.8 5.8 0 1 0 1.9-4.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M5.6 2.6v3.6h3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    lineups: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 5.2h9.2M9.6 2.8l2.4 2.4-2.4 2.4M13.5 10.8H4.3M6.4 8.4l-2.4 2.4 2.4 2.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    trash: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 4.5h10M6.2 4.5V3h3.6v1.5M4.5 4.5l.5 8.2h6l.5-8.2M6.8 7v3.8M9.2 7v3.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     close: `<svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M6 6l10 10M16 6 6 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
     more: `<svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true"><circle cx="5.5" cy="11" r="1.55" fill="currentColor"/><circle cx="11" cy="11" r="1.55" fill="currentColor"/><circle cx="16.5" cy="11" r="1.55" fill="currentColor"/></svg>`,
     drag: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3.5 6h11M3.5 9h11M3.5 12h11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
@@ -1017,10 +1019,14 @@
     contentEl().classList.add("has-footer");
     const cards = w.exercises.map((ex, i) => exerciseCard(ex, i, w)).join("");
     const hint = workoutEditMode ? "Drag to reorder, or remove an exercise" : "Swipe left on the exercise tile to pick an alternative";
+    const nSwaps = D().currentSwaps(w.id).length;
     contentEl().innerHTML = `
       <div class="ex-head-row">
         <h1 class="ex-heading">Exercises</h1>
-        <button type="button" class="btn-edit${workoutEditMode ? " on" : ""}" data-action="toggle-edit" data-testid="edit-workout">${workoutEditMode ? "Done" : "Edit"}</button>
+        <div class="ex-head-tools">
+          <button type="button" class="btn-lineups" data-action="lineups" data-testid="lineups-btn" aria-haspopup="dialog" aria-label="Lineups${nSwaps ? ", " + nSwaps + " swapped" : ""}">${ICONS.lineups}<span>Lineups</span>${nSwaps ? `<i class="lu-count" data-testid="lineups-count">${nSwaps}</i>` : ""}</button>
+          <button type="button" class="btn-edit${workoutEditMode ? " on" : ""}" data-action="toggle-edit" data-testid="edit-workout">${workoutEditMode ? "Done" : "Edit"}</button>
+        </div>
       </div>
       <div class="info">${ICONS.info}<span>${hint}</span></div>
       ${workoutVolumeBlock(w)}
@@ -3267,6 +3273,90 @@
     applyAlt(pickerState.exIndex, name);
   }
 
+  /* ===== v48: Lineups — save / load this workout's swaps (a swap lasts one session) ===== */
+  function swapPairHtml(sw) {
+    return `<li><span>${esc(sw.from)}</span><em aria-hidden="true">→</em><b>${esc(sw.to)}</b></li>`;
+  }
+
+  function openLineups() {
+    const w = activeWorkout();
+    if (!w) return;
+    const cur = D().currentSwaps(w.id);
+    const saved = D().listLineups(w.id);
+    const last = D().lastSwapsFor(w.id);
+    const row = (id, title, swaps, testid) => `<div class="lu-row" data-testid="${testid}">
+        <div class="lu-main"><b>${esc(title)}</b><ul class="lu-swaps">${swaps.map(swapPairHtml).join("")}</ul></div>
+        <div class="lu-btns">
+          <button type="button" class="btn ghost lu-load" data-action="lineup-load" data-id="${esc(id)}" data-testid="lineup-load-${esc(id)}">Load</button>
+          ${id === "last" ? "" : `<button type="button" class="lu-del" data-action="lineup-delete" data-id="${esc(id)}" data-testid="lineup-delete-${esc(id)}" aria-label="Delete ${esc(title)}">${ICONS.trash}</button>`}
+        </div>
+      </div>`;
+    const savedRows = (last ? [row("last", "Last session’s swaps", last.swaps, "lineup-last")] : [])
+      .concat(saved.map((l) => row(l.id, l.name, l.swaps, "lineup-" + l.id))).join("");
+    showSheet(`<div class="sheet lineups-sheet" role="dialog" aria-modal="true" aria-labelledby="lu-title" data-testid="lineups-sheet">
+      <div class="handle"></div>
+      <div class="source-head">
+        <h2 id="lu-title">Lineups</h2>
+        <button type="button" class="source-x" data-action="close-sheet" data-testid="lineups-close" aria-label="Close">${ICONS.close}</button>
+      </div>
+      <div class="sheet-body">
+        <p class="lu-note">Swaps last for this session only. Next week the program’s own exercises come back.</p>
+        <h3 class="lu-h">This session</h3>
+        ${cur.length ? `<ul class="lu-swaps cur" data-testid="lineups-current">${cur.map(swapPairHtml).join("")}</ul>` : `<p class="lu-empty" data-testid="lineups-none">Nothing swapped yet.</p>`}
+        <div class="lu-save">
+          <input type="text" class="lu-name" data-lineup-name maxlength="40" placeholder="${esc(D().autoLineupName(w.id))}" aria-label="Lineup name (optional)" data-testid="lineup-name" autocomplete="off" ${cur.length ? "" : "disabled"}>
+          <button type="button" class="btn pri" data-action="lineup-save" data-testid="lineup-save" ${cur.length ? "" : "disabled"}>Save lineup</button>
+        </div>
+        <h3 class="lu-h">Load a lineup</h3>
+        ${savedRows || `<p class="lu-empty" data-testid="lineups-saved-none">No saved lineups yet.</p>`}
+        <button type="button" class="btn ghost lu-reset" data-action="lineup-reset" data-testid="lineup-reset" ${cur.length ? "" : "disabled"}>Reset to program</button>
+      </div>
+    </div>`);
+  }
+
+  function afterLineupChange(message) {
+    closeSheet();
+    editing = null;
+    render();
+    showToast(message);
+  }
+
+  function lineupAction(action, btn) {
+    const w = activeWorkout();
+    if (!w) return;
+    if (action === "lineup-save") {
+      const input = overlaysEl().querySelector("[data-lineup-name]");
+      const entry = D().saveLineup(w.id, input ? input.value : "");
+      openLineups();
+      if (entry) showToast("Saved “" + entry.name + "”");
+      return;
+    }
+    if (action === "lineup-load") {
+      const id = btn.dataset.id;
+      const swaps = id === "last" ? (D().lastSwapsFor(w.id) || {}).swaps : (D().listLineups(w.id).find((l) => l.id === id) || {}).swaps;
+      if (!swaps) return;
+      const res = D().applySwapList(w.id, swaps);
+      afterLineupChange("Lineup loaded for this session" + (res.skipped ? " · " + res.skipped + " already logged, kept" : ""));
+      return;
+    }
+    if (action === "lineup-reset") {
+      const res = D().resetSwaps(w.id);
+      afterLineupChange("Back to the program’s exercises" + (res.skipped ? " · " + res.skipped + " already logged, kept" : ""));
+      return;
+    }
+    if (action === "lineup-delete") {
+      const l = D().listLineups(w.id).find((x) => x.id === btn.dataset.id);
+      if (!l) return;
+      showConfirm({
+        title: "Delete “" + l.name + "”?",
+        body: "This saved lineup is removed. Your workouts and history are not affected.",
+        confirm: "Delete",
+        danger: true,
+        onConfirm: () => { D().deleteLineup(w.id, l.id); openLineups(); showToast("Lineup deleted"); },
+      });
+    }
+  }
+
   function openExMenu(exIndex) {
     const w = activeWorkout();
     const ex = w && w.exercises[exIndex];
@@ -4087,6 +4177,8 @@
     if (action === "setup-back") { cancelDaysSetup(); return; }
     if (action === "cycle-continue") { closeSheet(); goToNextWeek(); return; }
     if (action === "cycle-reset") { requestCycleReset(); return; }
+    if (action === "lineups") { openLineups(); return; }
+    if (action === "lineup-save" || action === "lineup-load" || action === "lineup-reset" || action === "lineup-delete") { lineupAction(action, btn); return; }
     if (action === "demo") { openDemo(exIndex); return; }
     if (action === "tips-source") { openTipsSource(); return; }
     if (action === "close-sheet") {
