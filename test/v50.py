@@ -213,6 +213,85 @@ with sync_playwright() as p:
     check(not errs, "[units] no page errors", errs)
     b.close()
 
+
+    # ---------- v50 (added scope): Day plans under the Home food card ----------
+    b, page, errs = boot(p, "light")
+    T = ymd(0); Y = ymd(-1)
+    page.evaluate("""([t, y]) => { const F = window.VELA_FOOD, s = F.load();
+      F.saveCustomFood({ id: 'my-oats', name: 'Rolled oats', basis: '100g', kcal: 372, p: 13.3, c: 60.1, f: 7.1 });
+      F.saveCustomFood({ id: 'my-milk', name: 'Oat milk', basis: '100ml', kcal: 46, p: 1.1, c: 6.7, f: 1.5 });
+      const fd = F.load().foods;
+      F.logFood(y, 'breakfast', fd['my-oats'], 2, 'tbsp'); F.logFood(y, 'breakfast', fd['my-milk'], 250, 'ml'); F.logFood(y, 'dinner', fd['my-bowl'], 400, 'g');
+      F.logFood(t, 'breakfast', fd['my-oats'], 1, 'tsp'); F.logFood(t, 'lunch', fd['my-pancake'], 180, 'g'); }""", [T, Y])
+    page.reload(wait_until="networkidle"); page.add_style_tag(content=INSETS); page.wait_for_selector('[data-testid="food-card"]'); page.wait_for_timeout(300)
+    TOT = lambda d: page.evaluate("(d) => window.VELA_FOOD.dayTotals(d)", d)
+    ENT = lambda d: page.evaluate("(d) => { const x = window.VELA_FOOD.load().days[d] || {}; return ['breakfast','lunch','dinner','snacks'].flatMap(m => (x[m] || []).map(it => Object.assign({ meal: m }, it))); }", d)
+    close = lambda a, b2: all(abs(a[k] - b2[k]) < 1e-9 for k in ("kcal", "p", "c", "f"))
+    plus = lambda a, b2: {k: a[k] + b2[k] for k in ("kcal", "p", "c", "f")}
+    check(page.locator('[data-testid="food-card"] [data-testid="dayplans-btn"]').count() == 1, "Day plans button sits in/under the Home food card")
+    page.evaluate("() => document.querySelector('[data-testid=food-card]').scrollIntoView({ block: 'center' })"); page.wait_for_timeout(300)
+    page.screenshot(path=str(SHOTS / "8-dayplans-button.png"))
+    page.locator('[data-testid="dayplans-btn"]').tap(); page.wait_for_selector('[data-testid="dayplans-sheet"]')
+    check(page.locator('[data-testid="dayplans-close"]').is_visible(), "Day plans sheet has a x close")
+    check(page.input_value('[data-testid="dayplan-name"]') == "Standard day", "default plan name is 'Standard day'")
+    check(page.locator('[data-testid="dayplan-copy-yesterday"]').is_enabled(), "Copy yesterday is enabled when yesterday has food")
+    # save today (renamed)
+    page.fill('[data-testid="dayplan-name"]', "Workday"); page.locator('[data-testid="dayplan-save"]').tap(); page.wait_for_timeout(300)
+    plan = page.evaluate("() => window.VELA_FOOD.dayPlans()[0]")
+    NP = sum(len(v) for v in plan["items"].values())
+    check(plan["name"] == "Workday" and NP == len(ENT(T)) == 3, "Save today stores all of today's entries under the new name", [plan["name"], NP])
+    check(any(it["unit"] == "tsp" and it["amount"] == 1 for it in plan["items"]["breakfast"]), "plan keeps amount + unit (1 tsp)")
+    check(page.locator('[data-testid="dayplan-row"]').count() == 1 and "kcal" in page.locator('[data-testid="dayplan-row"]').inner_text(), "saved plan listed with kcal and P/C/F")
+    page.fill('[data-testid="dayplan-name"]', "Standard day"); page.wait_for_timeout(100)
+    page.screenshot(path=str(SHOTS / "9-dayplans-sheet.png"))
+    page.locator('[data-testid="dayplans-close"]').tap(); page.wait_for_timeout(200)
+    # load: today goes up by exactly the plan totals; undo restores
+    t0, n0 = TOT(T), len(ENT(T)); IDS0 = {e["id"] for e in ENT(T)}; ptot = page.evaluate("() => window.VELA_FOOD.planTotals(window.VELA_FOOD.dayPlans()[0])")
+    page.locator('[data-testid="dayplans-btn"]').tap(); page.wait_for_selector('[data-testid="dayplans-sheet"]')
+    page.locator('[data-testid="dayplan-load"]').first.tap(); page.wait_for_timeout(300)
+    e1 = ENT(T)
+    check(len(e1) == n0 + NP, "Load adds exactly the plan's entries", len(e1))
+    check(close(TOT(T), plus(t0, ptot)), "today's totals go up by exactly the plan totals", [TOT(T), t0, ptot])
+    new = [e for e in e1 if e["id"] not in IDS0]
+    check(len(new) == NP, "loaded entries are independent new entries (new ids)", len(new))
+    check(sorted((n["meal"], n["name"], n["amount"], n["unit"], n["kcal"]) for n in new) == sorted((m, it["name"], it["amount"], it["unit"], it["kcal"]) for m, l in plan["items"].items() for it in l), "loaded entries match the plan (meal, food, amount, unit, kcal)")
+    check("Loaded" in page.locator('#toast').inner_text(), "Load shows an Undo toast")
+    page.locator('#toast [data-toast-action]').tap(); page.wait_for_timeout(300)
+    check(close(TOT(T), t0) and len(ENT(T)) == n0, "Undo removes exactly the loaded entries (totals back)", TOT(T))
+    # copy yesterday = yesterday's totals; undo
+    yt = TOT(Y)
+    page.locator('[data-testid="dayplans-btn"]').tap(); page.wait_for_selector('[data-testid="dayplans-sheet"]')
+    page.locator('[data-testid="dayplan-copy-yesterday"]').tap(); page.wait_for_timeout(300)
+    e2 = ENT(T)
+    check(close(TOT(T), plus(t0, yt)), "Copy yesterday adds exactly yesterday's totals", [TOT(T), yt])
+    check(sorted((n["unit"], n["amount"]) for n in e2 if n["id"] not in IDS0) == sorted((x["unit"], x["amount"]) for x in ENT(Y)), "copied entries keep their units (tbsp / ml / g)")
+    check(close(TOT(Y), yt), "yesterday itself is unchanged")
+    home = page.locator('[data-testid="food-kcal-eaten"]').inner_text()
+    check(home == page.evaluate("(n) => window.VELA_CATALOG.formatNumber(Math.round(n))", TOT(T)["kcal"]), "Home kcal updates after copy", home)
+    page.locator('#toast [data-toast-action]').tap(); page.wait_for_timeout(300)
+    check(close(TOT(T), t0) and len(ENT(T)) == n0, "Undo after copy restores the previous totals")
+    # delete needs a confirm
+    page.locator('[data-testid="dayplans-btn"]').tap(); page.wait_for_selector('[data-testid="dayplans-sheet"]')
+    page.locator('[data-testid="dayplan-delete"]').first.tap(); page.wait_for_selector('[data-testid="dayplan-confirm"]')
+    check(page.locator('[data-testid="dayplan-confirm-close"]').is_visible(), "delete confirm has a x close")
+    page.screenshot(path=str(SHOTS / "10-dayplan-delete-confirm.png"))
+    page.locator('[data-testid="dayplan-confirm-cancel"]').tap(); page.wait_for_selector('[data-testid="dayplans-sheet"]')
+    check(page.evaluate("() => window.VELA_FOOD.dayPlans().length") == 1, "Cancel keeps the plan")
+    page.locator('[data-testid="dayplan-delete"]').first.tap(); page.wait_for_selector('[data-testid="dayplan-confirm"]')
+    page.locator('[data-testid="dayplan-confirm-delete"]').tap(); page.wait_for_timeout(300)
+    check(page.evaluate("() => window.VELA_FOOD.dayPlans().length") == 0 and len(ENT(T)) == n0, "Delete removes the plan (logged food untouched)")
+    page.locator('[data-testid="dayplans-close"]').tap(); page.wait_for_timeout(200)
+    # a plan still loads after its food is deleted from My foods
+    page.evaluate("(t) => { const F = window.VELA_FOOD; F.saveDayPlan(t, 'Pancake day'); F.deleteCustomFood('my-pancake'); }", T)
+    page.reload(wait_until="networkidle"); page.add_style_tag(content=INSETS); page.wait_for_selector('[data-testid="food-card"]'); page.wait_for_timeout(300)
+    t0 = TOT(T); n0 = len(ENT(T)); ptot = page.evaluate("() => window.VELA_FOOD.planTotals(window.VELA_FOOD.dayPlans()[0])")
+    page.locator('[data-testid="dayplans-btn"]').tap(); page.wait_for_selector('[data-testid="dayplans-sheet"]')
+    page.locator('[data-testid="dayplan-load"]').first.tap(); page.wait_for_timeout(300)
+    names2 = [e["name"] for e in ENT(T)[n0:]]
+    check("Protein pancake" in names2 and close(TOT(T), plus(t0, ptot)), "plan still loads (exact totals) after its food was deleted from My foods", names2)
+    check(not errs, "[day plans] no page errors", errs)
+    b.close()
+
     b, page, errs = boot(p, "dark")
     open_mine(page)
     page.screenshot(path=str(SHOTS / "4-my-foods-dark.png"))
@@ -220,6 +299,12 @@ with sync_playwright() as p:
     page.screenshot(path=str(SHOTS / "5-confirm-dialog-dark.png"))
     page.locator('[data-testid="my-food-confirm-delete"]').tap(); page.wait_for_timeout(300)
     page.screenshot(path=str(SHOTS / "6-undo-toast-dark.png"))
+    page.evaluate("(t) => { window.VELA_APP.closeSheet(); window.VELA_FOOD.saveDayPlan(t, 'Standard day'); window.VELA_APP.render(); document.getElementById('toast').classList.add('hidden'); }", ymd(0)); page.wait_for_timeout(300)
+    page.evaluate("() => document.querySelector('[data-testid=food-card]').scrollIntoView({ block: 'center' })"); page.wait_for_timeout(300)
+    page.screenshot(path=str(SHOTS / "11-dayplans-button-dark.png"))
+    page.locator('[data-testid="dayplans-btn"]').tap(); page.wait_for_selector('[data-testid="dayplans-sheet"]')
+    check(page.locator('[data-testid="dayplan-copy-yesterday"]').is_disabled(), "[dark] Copy yesterday is disabled when yesterday is empty")
+    page.wait_for_timeout(250); page.screenshot(path=str(SHOTS / "12-dayplans-sheet-dark.png"))
     check(not errs, "[dark] no page errors", errs)
     b.close()
 

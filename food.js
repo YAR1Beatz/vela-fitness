@@ -18,7 +18,7 @@
   /* ---------- state ---------- */
   let state = null;
   function blank() {
-    return { version: 1, targets: null, days: {}, foods: {}, recents: [], favourites: [], searchCache: {}, meals: [] };
+    return { version: 1, targets: null, days: {}, foods: {}, recents: [], favourites: [], searchCache: {}, meals: [], dayPlans: [] };
   }
   function load() {
     if (state) return state;
@@ -479,7 +479,143 @@
       </div>
       <button type="button" class="food-card-body" data-food="open" aria-label="Open food diary">${summaryInner(ymd, 104)}</button>
       ${tg.suggested ? `<p class="food-hint">Targets are a suggestion from your body weight. Tap to adjust.</p>` : ""}
+      <div class="dp-foot"><button type="button" class="btn-lineups dp-btn" data-food="dayplans" data-testid="dayplans-btn">${ICON.cal}Day plans${dayPlans().length ? `<i class="lu-count" data-testid="dayplans-count">${dayPlans().length}</i>` : ""}</button></div>
     </section>`;
+  }
+
+
+  /* ---------- v50: Day plans - save a whole day, load it, or copy yesterday (adds to today) ---------- */
+  function dayPlans() { const s = load(); if (!Array.isArray(s.dayPlans)) s.dayPlans = []; return s.dayPlans; }
+  function dayItems(ymd) { const d = day(ymd); return MEALS.flatMap((m) => (d[m.id] || []).map((it) => ({ meal: m.id, it }))); }
+  function planTotals(plan) { return totals(MEALS.flatMap((m) => plan.items[m.id] || [])); }
+  function planCount(plan) { return MEALS.reduce((n, m) => n + (plan.items[m.id] || []).length, 0); }
+  function suggestPlanName() {
+    const names = new Set(dayPlans().map((p) => p.name.toLowerCase()));
+    if (!names.has("standard day")) return "Standard day";
+    const d = new Date(`${today()}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    let n = `Day ${d}`, k = 2;
+    while (names.has(n.toLowerCase())) n = `Day ${d} (${k++})`;
+    return n;
+  }
+  function saveDayPlan(ymd, name) {
+    const items = {};
+    MEALS.forEach((m) => { items[m.id] = (day(ymd)[m.id] || []).map(strip); }); /* full nutrition snapshots */
+    const plan = { id: uid("dp"), name: String(name || "").trim() || suggestPlanName(), created: Date.now(), items };
+    if (!planCount(plan)) return null;
+    dayPlans().unshift(plan);
+    save();
+    return plan;
+  }
+  function deleteDayPlan(id) {
+    const list = dayPlans(), i = list.findIndex((p) => p.id === id);
+    if (i < 0) return null;
+    const [plan] = list.splice(i, 1); save();
+    return { plan, index: i };
+  }
+  /* adds independent copies (new ids, same amount/unit/macros) and returns what was added, for Undo */
+  function addEntries(ymd, byMeal) {
+    const added = [];
+    MEALS.forEach((m) => (byMeal[m.id] || []).forEach((it) => {
+      const copy = Object.assign({}, it, { ts: Date.now() }); delete copy.id;
+      const d = day(ymd, true);
+      copy.id = uid("it");
+      d[m.id].push(copy);
+      added.push({ meal: m.id, id: copy.id });
+    }));
+    save();
+    return added;
+  }
+  function loadDayPlan(id, ymd) { const p = dayPlans().find((x) => x.id === id); return p ? addEntries(ymd, p.items) : []; }
+  function copyDay(fromYmd, toYmd) {
+    const byMeal = {}; MEALS.forEach((m) => { byMeal[m.id] = (day(fromYmd)[m.id] || []).map(strip); });
+    return addEntries(toYmd, byMeal);
+  }
+  function undoAdded(ymd, added) {
+    const d = day(ymd);
+    added.forEach((a) => { const l = d[a.meal] || []; const i = l.findIndex((x) => x.id === a.id); if (i >= 0) l.splice(i, 1); });
+    save();
+  }
+  const macroLine = (t) => `${fmt(t.kcal, 0)} kcal · P ${fmt(t.p, 0)} · C ${fmt(t.c, 0)} · F ${fmt(t.f, 0)}`;
+  function openDayPlans() {
+    const t = today(), y = addDays(t, -1);
+    const nToday = dayItems(t).length, yItems = dayItems(y), yT = dayTotals(y);
+    const plans = dayPlans();
+    A().showSheet(`<div class="sheet food-sheet lineups-sheet dayplans-sheet kb-safe" data-testid="dayplans-sheet">
+      <div class="source-head"><h2>Day plans</h2>
+        <button type="button" class="source-x" data-food="dp-close" data-testid="dayplans-close" aria-label="Close">${ICON.x}</button></div>
+      <div class="sheet-body">
+        <p class="lu-note">Eat the same most days? Save a day and load it in one tap. Loading adds the food to today; you can still edit or delete each entry.</p>
+        <div class="lu-h">Save today</div>
+        <div class="lu-save">
+          <input class="lu-name" data-dp-name maxlength="40" value="${esc(suggestPlanName())}" placeholder="Plan name" aria-label="Day plan name" data-testid="dayplan-name"${nToday ? "" : " disabled"}>
+          <button type="button" class="btn pri" data-food="dp-save" data-testid="dayplan-save"${nToday ? "" : " disabled"}>${nToday ? `Save today as a day plan · ${nToday} item${nToday === 1 ? "" : "s"}` : "Log food today to save it as a plan"}</button>
+        </div>
+        <div class="lu-h">Yesterday</div>
+        <div class="lu-row" data-testid="dayplan-yesterday">
+          <div class="lu-main"><b>Copy yesterday</b><div class="dp-meta">${yItems.length ? `${yItems.length} item${yItems.length === 1 ? "" : "s"} · ${macroLine(yT)}` : "Nothing logged yesterday"}</div></div>
+          <div class="lu-btns"><button type="button" class="btn ghost lu-load" data-food="dp-copy-y" data-testid="dayplan-copy-yesterday"${yItems.length ? "" : " disabled"}>Copy</button></div>
+        </div>
+        <div class="lu-h">Saved day plans</div>
+        ${plans.length ? plans.map((p) => `<div class="lu-row" data-testid="dayplan-row" data-id="${esc(p.id)}">
+          <div class="lu-main"><b>${esc(p.name)}</b><div class="dp-meta">${planCount(p)} item${planCount(p) === 1 ? "" : "s"} · ${macroLine(planTotals(p))}</div></div>
+          <div class="lu-btns">
+            <button type="button" class="btn ghost lu-load" data-food="dp-load" data-id="${esc(p.id)}" data-testid="dayplan-load">Load</button>
+            <button type="button" class="lu-del" data-food="dp-del" data-id="${esc(p.id)}" aria-label="Delete ${esc(p.name)}" data-testid="dayplan-delete">${ICON.trash}</button>
+          </div></div>`).join("") : `<p class="lu-empty" data-testid="dayplans-empty">No day plans yet. Log a normal day, then save it here.</p>`}
+      </div>
+    </div>`, { top: true });
+  }
+  function afterAdd(added, msg) {
+    const t = today();
+    A().closeSheet(); A().render();
+    A().showToast(msg, "Undo", () => { undoAdded(t, added); A().render(); });
+  }
+  function askDeletePlan(id) {
+    const p = dayPlans().find((x) => x.id === id);
+    if (!p) return;
+    A().showSheet(`<div class="dialog mf-dialog" role="dialog" aria-modal="true" data-testid="dayplan-confirm">
+      <div class="mf-dlg-head"><h2>Delete “${esc(p.name)}”?</h2>
+        <button type="button" class="source-x" data-food="dayplans" data-testid="dayplan-confirm-close" aria-label="Close">${ICON.x}</button></div>
+      <p>The saved plan is removed. Food you already logged stays as it is.</p>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-food="dayplans" data-testid="dayplan-confirm-cancel">Cancel</button>
+        <button type="button" class="btn danger" data-food="dp-del-ok" data-id="${esc(p.id)}" data-testid="dayplan-confirm-delete">Delete</button>
+      </div>
+    </div>`, { top: true });
+  }
+  function onDayPlanAction(act, btn) {
+    if (act === "dayplans") { openDayPlans(); return true; }
+    if (act === "dp-close") { A().closeSheet(); return true; }
+    if (act === "dp-save") {
+      const inp = document.querySelector("[data-dp-name]");
+      const plan = saveDayPlan(today(), inp ? inp.value : "");
+      if (!plan) { A().showToast("Nothing logged today yet"); return true; }
+      A().render(); openDayPlans();
+      A().showToast(`Saved “${plan.name}”`);
+      return true;
+    }
+    if (act === "dp-copy-y") {
+      const added = copyDay(addDays(today(), -1), today());
+      if (added.length) afterAdd(added, `Copied yesterday · ${added.length} item${added.length === 1 ? "" : "s"}`);
+      return true;
+    }
+    if (act === "dp-load") {
+      const p = dayPlans().find((x) => x.id === btn.dataset.id);
+      const added = loadDayPlan(btn.dataset.id, today());
+      if (p && added.length) afterAdd(added, `Loaded “${p.name}” · ${added.length} item${added.length === 1 ? "" : "s"}`);
+      return true;
+    }
+    if (act === "dp-del") { askDeletePlan(btn.dataset.id); return true; }
+    if (act === "dp-del-ok") {
+      const snap = deleteDayPlan(btn.dataset.id);
+      A().render(); openDayPlans();
+      if (snap) A().showToast(`${snap.plan.name} deleted`, "Undo", () => {
+        dayPlans().splice(Math.min(snap.index, dayPlans().length), 0, snap.plan); save(); A().render();
+        if (document.querySelector("[data-testid=dayplans-sheet]")) openDayPlans();
+      });
+      return true;
+    }
+    return false;
   }
 
   /* ---------- Food page ---------- */
@@ -1334,6 +1470,7 @@
     if (act === "add-tab") { addCtx.tab = btn.dataset.tab; paintAdd(); return; }
     if (act === "close") { stopScan(); addCtx = null; A().closeSheet(); return; }
     if (act === "back-to-add") { stopScan(); if (addCtx) paintAdd(); else A().closeSheet(); return; }
+    if (onDayPlanAction(act, btn)) return;
     if (act === "myfood-del") { if (btn.closest(".dragging")) return; askDeleteFood(btn.dataset.id); return; }
     if (act === "fav-remove") { unfavourite(btn.dataset.id); return; }
     if (act === "pick") {
@@ -1406,7 +1543,7 @@
   window.VELA_FOOD = {
     MEALS, load, reset, save, homeCardHtml, renderPage, settingsHtml, progressHtml,
     deleteCustomFood, restoreCustomFood, customFoods,
-    gramsFor, unitLabel, updateItem,
+    gramsFor, unitLabel, updateItem, dayPlans, saveDayPlan, loadDayPlan, copyDay, undoAdded, deleteDayPlan, planTotals, openDayPlans,
     dayTotals, targets, suggestTargets, setTargets, logFood, addItem, saveCustomFood, macrosFor,
     savedMeals, saveMealFromDay, updateMeal, deleteMeal, addMealItems, itemAt,
     searchOff, lookupBarcode, foodFromOff, openAdd, openScan, stopScan,
