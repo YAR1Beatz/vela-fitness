@@ -53,6 +53,13 @@
     const v = dec === 0 ? r0(n) : r1(n);
     return C().formatNumber(v);
   }
+  /* Value for an editable field: comma decimal, no thousands separator, so a save
+     that changes nothing stores the same number (formatNumber's "1.500" would not). */
+  function fieldNum(n) {
+    if (n == null || !Number.isFinite(Number(n))) return "";
+    const v = Math.round(Number(n) * 100) / 100;
+    return String(Object.is(v, -0) ? 0 : v).replace(".", ",");
+  }
   const fmtG = (n) => `${fmt(n, Math.abs(n) >= 10 ? 0 : 1)} g`;
   const num = (t) => C().parseNum(t);
 
@@ -108,11 +115,14 @@
   }
   function saveCustomFood(input) {
     const id = input.id || uid("my");
+    const prev = input.id ? getFood(input.id) : null; /* v51: keep fields this form does not edit (density, and so on) */
     const basis = input.basis === "serving" ? "serving" : input.basis === "100ml" ? "100ml" : "100g";
     let per100, serving = null;
+    const g = Number(input.servingG) || 0;
+    const keptLabel = !input.servingLabel && prev && prev.serving && prev.basis === basis && Number(prev.serving.g) === g ? prev.serving.label : "";
+    const label = input.servingLabel || keptLabel;
     if (basis === "serving") {
-      const g = Number(input.servingG) || 0;
-      serving = { g: g || null, label: input.servingLabel || "1 serving" };
+      serving = { g: g || null, label: label || "1 serving" };
       if (g > 0) {
         const k = 100 / g;
         per100 = { kcal: input.kcal * k, p: input.p * k, c: input.c * k, f: input.f * k };
@@ -121,10 +131,16 @@
       }
     } else {
       per100 = { kcal: input.kcal, p: input.p, c: input.c, f: input.f };
-      if (Number(input.servingG) > 0) serving = { g: Number(input.servingG), label: input.servingLabel || `${input.servingG} ${basis === "100ml" ? "ml" : "g"}` };
+      if (g > 0) serving = { g, label: label || `${input.servingG} ${basis === "100ml" ? "ml" : "g"}` };
     }
-    const food = { id, name: input.name, brand: "My food", basis, per100, perServing: basis === "serving" ? { kcal: input.kcal, p: input.p, c: input.c, f: input.f } : null, serving, source: "custom" };
-    if (basis === "100ml") food.perMl = true; /* v50: values are per 100 ml */
+    const food = Object.assign({}, prev || {}, {
+      id, name: String(input.name || "").trim(), brand: (prev && prev.brand) || "My food", basis, per100,
+      perServing: basis === "serving" ? { kcal: input.kcal, p: input.p, c: input.c, f: input.f } : null,
+      serving, source: "custom",
+    });
+    if (basis === "100ml") food.perMl = true; /* values are per 100 ml */
+    else delete food.perMl;
+    /* Diary rows, saved meals and day plans store their own copies. This only updates the food itself. */
     load().foods[id] = food;
     save();
     return food;
@@ -421,6 +437,7 @@
   const ICON = {
     x: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
     trash: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.2 4.2h9.6M6.2 4.2V3h3.6v1.2M4.4 4.2 5 13h6l.6-8.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    pencil: `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.8 13.2 4 9.7 11.2 2.5a1.2 1.2 0 0 1 1.7 0l.6.6a1.2 1.2 0 0 1 0 1.7L6.3 12l-3.5 1.2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/></svg>`,
     left: `<svg width="20" height="20" viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M13.5 5.5 7.5 11l6 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     right: `<svg width="20" height="20" viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M8.5 5.5 14.5 11l-6 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     cal: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="10" rx="2" stroke="currentColor" stroke-width="1.3"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
@@ -862,9 +879,10 @@
     } else {
       const list = customFoods();
       body = `<button type="button" class="add" data-food="new-food" data-testid="new-food">${ICON.plus} Create food</button>
+        ${list.length ? `<p class="mf-hint" data-testid="my-foods-hint">Edit changes the name and the numbers. Tap the food itself to log it.</p>` : ""}
         <div class="food-list" data-testid="my-foods">${list.map((f) => `<div class="swipe-row food-swipe mf-swipe" data-myfood-swipe data-id="${esc(f.id)}" data-testid="my-food-row">
           <button type="button" class="swipe-actions" data-food="myfood-del" data-id="${esc(f.id)}" tabindex="-1">Delete</button>
-          <div class="swipe-front"><div class="mf-row">${listRow(f)}<button type="button" class="mf-del" data-food="myfood-del" data-id="${esc(f.id)}" aria-label="Delete ${esc(f.name)}" data-testid="my-food-delete">${ICON.trash}</button></div></div>
+          <div class="swipe-front"><div class="mf-row">${listRow(f)}<button type="button" class="mf-edit" data-food="myfood-edit" data-id="${esc(f.id)}" aria-label="Edit ${esc(f.name)}" data-testid="my-food-edit">${ICON.pencil}<span>Edit</span></button><button type="button" class="mf-del" data-food="myfood-del" data-id="${esc(f.id)}" aria-label="Delete ${esc(f.name)}" data-testid="my-food-delete">${ICON.trash}</button></div></div>
         </div>`).join("") || `<p class="empty">Add your own foods with calories and macros per 100 g or per serving.</p>`}</div>`;
     }
     A().showSheet(`<div class="sheet food-sheet kb-safe tall" data-testid="add-food-sheet">
@@ -1022,27 +1040,28 @@
 
   function openCustom(existing) {
     const f = existing || {};
-    const basis = f.basis || "100g";
+    const basis = f.basis || (f.perMl ? "100ml" : "100g");
     const vals = basis === "serving" && f.perServing ? f.perServing : (f.per100 || {});
     A().showSheet(`<div class="sheet food-sheet kb-safe tall" data-testid="custom-food-sheet">
-      <div class="tracking-head"><h2>${existing ? "Edit food" : "New food"}</h2><button type="button" class="tracking-close" data-food="back-to-add">Cancel</button></div>
+      <div class="tracking-head"><h2>${existing ? "Edit food" : "New food"}</h2><button type="button" class="source-x cf-x" data-food="back-to-add" data-testid="cf-close" aria-label="Close">${ICON.x}</button></div>
       <div class="sheet-body">
+      ${existing ? `<p class="cf-note" data-testid="cf-logged-note">Food already logged keeps the name and numbers it was saved with. Favourites and new logs use what you save here.</p>` : ""}
       <label class="field-label">Name</label>
       <input class="text-input" data-cf-name placeholder="e.g. Mum’s lasagne" value="${esc(f.name || "")}" data-testid="cf-name">
       <label class="field-label">Values are</label>
       <div class="weight-ranges" data-cf-basis>
-        <button type="button" class="wrange${basis === "100g" ? " on" : ""}" data-b="100g">Per 100 g</button>
+        <button type="button" class="wrange${basis === "100g" ? " on" : ""}" data-b="100g" data-testid="cf-basis-100g">Per 100 g</button>
         <button type="button" class="wrange${basis === "100ml" ? " on" : ""}" data-b="100ml" data-testid="cf-basis-100ml">Per 100 ml</button>
-        <button type="button" class="wrange${basis === "serving" ? " on" : ""}" data-b="serving">Per serving</button>
+        <button type="button" class="wrange${basis === "serving" ? " on" : ""}" data-b="serving" data-testid="cf-basis-serving">Per serving</button>
       </div>
       <label class="field-label">Serving size in g, or ml for drinks (optional)</label>
-      <input class="text-input" data-cf-sg inputmode="decimal" placeholder="e.g. 250" value="${f.serving && f.serving.g ? esc(fmt(f.serving.g)) : ""}">
+      <input class="text-input" data-cf-sg inputmode="decimal" placeholder="e.g. 250" value="${f.serving && f.serving.g ? esc(fieldNum(f.serving.g)) : ""}" data-testid="cf-serving">
       <label class="field-label">Calories (kcal)</label>
-      <input class="text-input" data-cf-kcal inputmode="decimal" value="${vals.kcal != null ? esc(fmt(vals.kcal, 0)) : ""}" data-testid="cf-kcal">
+      <input class="text-input" data-cf-kcal inputmode="decimal" value="${fieldNum(vals.kcal)}" data-testid="cf-kcal">
       <div class="macro-grid">
-        <label>Protein g<input class="text-input" data-cf-p inputmode="decimal" value="${vals.p != null ? esc(fmt(vals.p)) : ""}"></label>
-        <label>Carbs g<input class="text-input" data-cf-c inputmode="decimal" value="${vals.c != null ? esc(fmt(vals.c)) : ""}"></label>
-        <label>Fat g<input class="text-input" data-cf-f inputmode="decimal" value="${vals.f != null ? esc(fmt(vals.f)) : ""}"></label>
+        <label>Protein g<input class="text-input" data-cf-p inputmode="decimal" value="${fieldNum(vals.p)}" data-testid="cf-p"></label>
+        <label>Carbs g<input class="text-input" data-cf-c inputmode="decimal" value="${fieldNum(vals.c)}" data-testid="cf-c"></label>
+        <label>Fat g<input class="text-input" data-cf-f inputmode="decimal" value="${fieldNum(vals.f)}" data-testid="cf-f"></label>
       </div>
       <div class="sheet-actions">
         ${existing ? `<button type="button" class="btn ghost danger-text" data-cf-del data-testid="cf-delete">Delete</button>` : ""}
@@ -1064,6 +1083,10 @@
       const food = saveCustomFood({ id: f.id, name, basis: b, servingG: sg, kcal,
         p: num(root.querySelector("[data-cf-p]").value) || 0, c: num(root.querySelector("[data-cf-c]").value) || 0, f: num(root.querySelector("[data-cf-f]").value) || 0 });
       A().showToast(existing ? "Food updated" : "Food saved");
+      if (existing) {
+        if (addCtx) { addCtx.tab = "mine"; paintAdd(); } else A().closeSheet();
+        return;
+      }
       if (addCtx) { addCtx.tab = "mine"; openAmount(food); } else A().closeSheet();
     });
     const del = root.querySelector("[data-cf-del]");
@@ -1472,6 +1495,12 @@
     if (act === "back-to-add") { stopScan(); if (addCtx) paintAdd(); else A().closeSheet(); return; }
     if (onDayPlanAction(act, btn)) return;
     if (act === "myfood-del") { if (btn.closest(".dragging")) return; askDeleteFood(btn.dataset.id); return; }
+    if (act === "myfood-edit") {
+      if (btn.closest(".dragging")) return;
+      const food = getFood(btn.dataset.id);
+      if (food && food.source === "custom" && !food.deleted) openCustom(food);
+      return;
+    }
     if (act === "fav-remove") { unfavourite(btn.dataset.id); return; }
     if (act === "pick") {
       if (btn.closest(".dragging")) return;
