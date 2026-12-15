@@ -2693,7 +2693,7 @@ button.program-name {
 .smp-row b { color: var(--muted); font-weight: 600; flex: 0 0 auto; }
 .food-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .food-tabs::-webkit-scrollbar { display: none; }
-.food-tabs .wrange { flex: 0 0 auto; }
+.food-tabs .wrange { flex: 0 0 auto; padding: 6px 7px; letter-spacing: 0; }
 .saved-meal { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 10px 10px 12px; }
 .meal-swipe .swipe-actions { border-radius: 12px; }
 .saved-meal-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; }
@@ -3001,6 +3001,21 @@ html[data-theme="light"] { --fat: #F5C518; }
 .mf-dialog .sheet-actions { display: flex; gap: 10px; }
 .mf-dialog .sheet-actions .btn { flex: 1; }
 html[data-theme="light"] .mf-del { background: var(--card); border-color: var(--border); }
+
+/* ---------- v51: edit a food you created ---------- */
+.mf-edit {
+  flex: 0 0 auto; height: 40px; padding: 0 10px 0 8px; border-radius: 12px;
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  color: var(--accent-t); background: var(--card); border: 1px solid var(--border);
+  font-size: 13px; font-weight: 700;
+}
+.mf-edit svg { display: block; }
+.mf-edit:active { background: var(--tap-hl); }
+.mf-hint, .cf-note { font-size: 12.5px; line-height: 1.4; color: var(--muted); margin: 8px 2px 0; }
+.cf-note { margin: 0 0 12px; font-size: 13px; }
+.tracking-head .cf-x { margin: 0; flex: 0 0 auto; }
+[data-cf-basis] { flex-wrap: wrap; }
+html[data-theme="light"] .mf-edit { background: var(--card); border-color: var(--border); color: var(--accent-t); }
 
 /* v50: kitchen units on the amount sheet */
 .unit-row { margin: 8px 0 0; flex-wrap: wrap; gap: 6px; }
