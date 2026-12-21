@@ -3,8 +3,8 @@
 (function () {
   const D = () => window.VELA_DATA;
   const C = () => window.VELA_CATALOG;
-  const VELA_VERSION = "51";
-  const VELA_CACHE = "vela-v51";
+  const VELA_VERSION = "52";
+  const VELA_CACHE = "vela-v52";
 
   let view = "home";
   let tab = "home";
@@ -1009,6 +1009,112 @@
     </div>`;
   }
 
+  function warmupWeightLabel(st) {
+    if (st.weight != null) return `${D().formatWarmupKg(st.weight)} kg`;
+    return `~${st.pct}%`;
+  }
+
+  function warmupCardHtml(w) {
+    if (!w || w.review || !w.exercises || !w.exercises.length) return "";
+    const plan = D().getWarmupPlan(w);
+    if (!plan) return "";
+    const statusText = plan.allDone
+      ? `Done · ${plan.doneCount}/${plan.totalCount}`
+      : plan.skipped
+        ? "Skipped"
+        : `${plan.doneCount}/${plan.totalCount}`;
+    const statusCls = plan.allDone ? "done" : (plan.skipped ? "skipped" : (plan.doneCount > 0 ? "prog" : ""));
+    const weightVal = plan.targetWeight != null ? D().formatWarmupKg(plan.targetWeight) : "";
+    const rows = plan.sets.map((st, i) => `
+      <div class="wu-row${st.done ? " done" : ""}" data-testid="warmup-row-${i}">
+        <button type="button" class="wu-check" data-action="warmup-check" data-step="${i}" data-testid="warmup-check-${i}" aria-pressed="${st.done}" aria-label="Warm-up set ${i + 1}: ${st.reps} reps at ${warmupWeightLabel(st)}">
+          <span class="wu-box">${st.done ? ICONS.checkFill : ICONS.checkEmpty}</span>
+        </button>
+        <div class="wu-mid" data-action="warmup-check" data-step="${i}">
+          <div class="wu-top">
+            <span class="wu-main" data-wu-main="${i}"><b>${st.reps === 1 ? "1 rep" : st.reps + " reps"}</b> × ${esc(warmupWeightLabel(st))}</span>
+            <span class="wu-kind${st.kind === "Acclimation" ? " acc" : ""}">${esc(st.kind)}</span>
+          </div>
+          <div class="wu-cue">${esc(st.cue)}</div>
+        </div>
+        <button type="button" class="wu-rest" data-action="warmup-rest" data-step="${i}" data-testid="warmup-rest-${i}" aria-label="Start ${st.restLabel} rest timer">${ICONS.clock}<span>${esc(st.restLabel)}</span></button>
+      </div>`).join("");
+
+    const body = plan.collapsed ? "" : `
+      <div class="wu-body" data-testid="warmup-body">
+        <div class="wu-target-row">
+          <div class="wu-target-copy">
+            <span class="wu-target-lbl">Working weight</span>
+            <span class="wu-target-sub">5-set Max-OT ramp · 1 per session</span>
+          </div>
+          <label class="wu-input-wrap">
+            <input type="text" inputmode="decimal" autocomplete="off" data-warmup-weight data-testid="warmup-weight-input" value="${esc(weightVal)}" placeholder="kg" aria-label="Target working weight in kg" />
+            <span>kg</span>
+          </label>
+        </div>
+        <div class="wu-list" data-testid="warmup-list">${rows}</div>
+        <div class="wu-foot">
+          <span class="wu-note">Warm up, don’t tire out — never to failure.</span>
+          <button type="button" class="wu-skip" data-action="warmup-skip" data-testid="warmup-skip">Skip</button>
+        </div>
+      </div>`;
+
+    return `<section class="warmup-card${plan.collapsed ? " collapsed" : ""}${plan.allDone ? " all-done" : ""}" data-testid="warmup-card">
+      <div class="wu-head">
+        <button type="button" class="wu-head-main" data-action="warmup-toggle" data-testid="warmup-header" aria-expanded="${!plan.collapsed}">
+          <span class="wu-ico">${ICONS.flame}</span>
+          <span class="wu-titles">
+            <span class="wu-title">Session warm-up</span>
+            <span class="wu-sub" data-testid="warmup-exercise">For ${esc(plan.exercise.name)}</span>
+          </span>
+          <span class="wu-pill ${statusCls}" data-testid="warmup-progress">${esc(statusText)}</span>
+          <span class="wu-chev">${plan.collapsed ? ICONS.arrowDown : ICONS.arrowUp}</span>
+        </button>
+        <button type="button" class="wu-info-btn" data-action="warmup-tip" data-testid="warmup-tip-btn" aria-label="Jeff Willet warm-up guide">${ICONS.infoRound}</button>
+      </div>
+      ${body}
+    </section>`;
+  }
+
+  function patchWarmupCard() {
+    const w = activeWorkout();
+    const cur = contentEl().querySelector('[data-testid="warmup-card"]');
+    if (!w || !cur) return;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = warmupCardHtml(w);
+    if (tmp.firstElementChild) cur.replaceWith(tmp.firstElementChild);
+  }
+
+  function patchWarmupWeights(plan) {
+    if (!plan) return;
+    plan.sets.forEach((st, i) => {
+      const el = contentEl().querySelector(`[data-wu-main="${i}"]`);
+      if (el) el.innerHTML = `<b>${st.reps === 1 ? "1 rep" : st.reps + " reps"}</b> × ${esc(warmupWeightLabel(st))}`;
+    });
+  }
+
+  function openWarmupTip() {
+    const T = window.VELA_TIPS || {};
+    const warmupSec = (T.sections || []).find((s) => s.id === "warmup");
+    const avoidSec = (T.sections || []).find((s) => s.id === "avoid");
+    const tips = (warmupSec && warmupSec.tips) ? warmupSec.tips : [];
+    const noTwice = avoidSec && avoidSec.tips ? avoidSec.tips.find((t) => /twice/i.test(t[0])) : null;
+    const items = tips.map((t) => `<div class="wu-tip-item"><b>${esc(t[0])}</b><p>${esc(t[1])}</p></div>`).join("")
+      + (noTwice ? `<div class="wu-tip-item"><b>${esc(noTwice[0])}</b><p>${esc(noTwice[1])}</p></div>` : "");
+    showSheet(`<div class="dialog source-dialog wu-tip-dialog" role="dialog" aria-modal="true" aria-labelledby="wu-tip-title" data-testid="warmup-tip-dialog">
+      <div class="source-head">
+        <span class="source-kicker">${esc(T.program || "Max-OT by Jeff Willet")}</span>
+        <button type="button" class="source-x" data-action="close-sheet" data-testid="warmup-tip-close" aria-label="Close">${ICONS.close}</button>
+      </div>
+      <h3 id="wu-tip-title" class="wu-tip-h">How this warm-up works</h3>
+      <p class="source-note">One warm-up per workout session, scaled from your first exercise’s working weight. Warm-up sets never count toward your working-set volume, PRs, or overload arrows.</p>
+      <div class="wu-tip-list">${items}</div>
+      <div class="wu-tip-actions">
+        <button type="button" class="btn pri" data-action="warmup-open-tips" data-testid="warmup-open-tips">Open Tips tab</button>
+      </div>
+    </div>`, { center: true });
+  }
+
   function renderWorkout() {
     const w = activeWorkout();
     if (!w) {
@@ -1030,6 +1136,7 @@
       </div>
       <div class="info">${ICONS.info}<span>${hint}</span></div>
       ${workoutVolumeBlock(w)}
+      ${warmupCardHtml(w)}
       <div class="stack" data-testid="exercise-stack">${cards}</div>
       <button type="button" class="add-ex-btn" data-action="add-exercise" data-testid="add-exercise">${ICONS.plus} Add exercise</button>`;
     footerEl().classList.remove("hidden");
@@ -4181,6 +4288,53 @@
     if (action === "lineup-save" || action === "lineup-load" || action === "lineup-reset" || action === "lineup-delete") { lineupAction(action, btn); return; }
     if (action === "demo") { openDemo(exIndex); return; }
     if (action === "tips-source") { openTipsSource(); return; }
+    if (action === "warmup-toggle") {
+      const w = activeWorkout();
+      if (w) {
+        const plan = D().getWarmupPlan(w);
+        if (plan) { D().setWarmupCollapsed(w.id, !plan.collapsed); patchWarmupCard(); }
+      }
+      return;
+    }
+    if (action === "warmup-check") {
+      const w = activeWorkout();
+      const step = Number(btn.dataset.step);
+      if (w && !Number.isNaN(step)) {
+        haptic();
+        D().toggleWarmupSet(w.id, step);
+        patchWarmupCard();
+      }
+      return;
+    }
+    if (action === "warmup-skip") {
+      const w = activeWorkout();
+      if (w) { D().skipWarmup(w.id); patchWarmupCard(); }
+      return;
+    }
+    if (action === "warmup-tip") { openWarmupTip(); return; }
+    if (action === "warmup-open-tips") {
+      closeSheet();
+      savePageScroll();
+      applyTab("tips");
+      showPage({ dir: 1, scroll: "top" });
+      return;
+    }
+    if (action === "warmup-rest") {
+      const w = activeWorkout();
+      const step = Number(btn.dataset.step);
+      const plan = w ? D().getWarmupPlan(w) : null;
+      const st = plan && plan.sets[step];
+      if (w && st) {
+        haptic();
+        const nextSt = plan.sets[step + 1];
+        const next = nextSt
+          ? `Warm-up set ${step + 2} · ${nextSt.reps} × ${warmupWeightLabel(nextSt)}`
+          : `Working sets · ${plan.exercise.name}`;
+        stopRest(false);
+        runRest({ endsAt: Date.now() + st.restSec * 1000, total: st.restSec, next, workoutId: activeWorkoutId });
+      }
+      return;
+    }
     if (action === "close-sheet") {
       historyEditMode = false;
       closeSheet();
@@ -4327,6 +4481,14 @@
 
   function onInput(e) {
     const input = e.target;
+    if (input && input.dataset && input.dataset.warmupWeight !== undefined) {
+      const w = activeWorkout();
+      if (w) {
+        const plan = D().setWarmupTargetWeight(w.id, input.value);
+        patchWarmupWeights(plan);
+      }
+      return;
+    }
     if (!input.dataset || !input.dataset.field) return;
     /* Values stay in the input until Track Reps. Do not re-render or replace the field. */
     const field = input.dataset.field;
