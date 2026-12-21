@@ -702,6 +702,7 @@
     w.timerAccumMs = 0;
     w.timerPaused = true;
     w.timerElapsedFinal = null;
+    w.warmup = null;
     w.exercises.forEach((ex) => {
       const sug = suggestionForExercise(ex);
       ex.suggestedReps = sug.reps;
@@ -2738,6 +2739,172 @@
     return workout.exercises.filter((ex) => ex.sets.length && ex.sets.every((s) => s.done)).length;
   }
 
+
+  /* ---------- v52: Jeff Willet (Max-OT Week-2) session warm-up ----------
+     Exact protocol from tips.js ("Sample bench ramp (lb): 12x135, 10x135, 6x185,
+     3x225, 1x255, then 3 sets of 4-6 reps at 285. Rest ~2 min, up to 3 before
+     heavier steps. Don't warm up the same muscle twice -> 1 warm-up per session.").
+     Warm-up sets live on w.warmup only and NEVER enter ex.sets, history, volume,
+     PRs, or Max-OT overload calculations. */
+  const WARMUP_STEPS = [
+    { reps: 12, ratio: 135 / 285, pct: 47, kind: "Warm-up",     cue: "Smooth, steady reps",        restLabel: "2m",   restSec: 120 },
+    { reps: 10, ratio: 135 / 285, pct: 47, kind: "Warm-up",     cue: "Smooth, steady reps",        restLabel: "2m",   restSec: 120 },
+    { reps: 6,  ratio: 185 / 285, pct: 65, kind: "Warm-up",     cue: "A little faster",            restLabel: "2m",   restSec: 120 },
+    { reps: 3,  ratio: 225 / 285, pct: 79, kind: "Acclimation", cue: "Deliberate & controlled",    restLabel: "2–3m", restSec: 150 },
+    { reps: 1,  ratio: 255 / 285, pct: 89, kind: "Acclimation", cue: "Strong & deliberate single", restLabel: "2–3m", restSec: 180 },
+  ];
+
+  function roundWarmupWeight(raw, targetWeight, step) {
+    const tw = Number(targetWeight);
+    if (targetWeight == null || targetWeight === "" || !Number.isFinite(tw) || tw <= 0) return null;
+    const inc = step || 2.5;
+    if (tw < inc) {
+      const fine = Math.max(0.5, Math.round(raw * 2) / 2);
+      return Number(Math.min(tw, fine).toFixed(2));
+    }
+    let w = Math.round(raw / inc) * inc;
+    if (w < inc) w = inc;
+    if (tw > inc && w >= tw) {
+      w = Math.max(inc, Math.floor((tw - 1e-9) / inc) * inc);
+    }
+    if (w > tw) w = tw;
+    return Number(w.toFixed(2));
+  }
+
+  function formatWarmupKg(val) {
+    if (val == null || val === "" || Number.isNaN(Number(val))) return "";
+    const n = Number(val);
+    return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
+  }
+
+  function computeWarmupSets(targetWeight, step) {
+    const tw = (targetWeight != null && targetWeight !== "" && Number.isFinite(Number(targetWeight)) && Number(targetWeight) > 0)
+      ? Number(targetWeight) : null;
+    return WARMUP_STEPS.map((s, index) => ({
+      index,
+      reps: s.reps,
+      ratio: s.ratio,
+      pct: s.pct,
+      kind: s.kind,
+      cue: s.cue,
+      restLabel: s.restLabel,
+      restSec: s.restSec,
+      weight: tw != null ? roundWarmupWeight(tw * s.ratio, tw, step) : null,
+    }));
+  }
+
+  function defaultWarmupTarget(workout) {
+    const ex = workout && workout.exercises && workout.exercises[0];
+    if (!ex) return null;
+    const candidates = [
+      ex.suggestedWeight,
+      ...(ex.sets || []).filter((st) => st && st.done && st.weight != null).map((st) => st.weight),
+      ex.programWeight,
+    ];
+    for (let i = 0; i < candidates.length; i++) {
+      const v = Number(candidates[i]);
+      if (candidates[i] != null && candidates[i] !== "" && Number.isFinite(v) && v > 0) return v;
+    }
+    return null;
+  }
+
+  function ensureWarmup(workout) {
+    const ex = workout && workout.exercises && workout.exercises[0];
+    if (!ex) return null;
+    if (!workout.warmup || typeof workout.warmup !== "object") {
+      workout.warmup = {
+        exerciseKey: ex.key,
+        targetWeight: null,
+        done: WARMUP_STEPS.map(() => false),
+        collapsed: false,
+        skipped: false,
+      };
+    }
+    const wu = workout.warmup;
+    if (!Array.isArray(wu.done) || wu.done.length !== WARMUP_STEPS.length) {
+      const prev = Array.isArray(wu.done) ? wu.done : [];
+      wu.done = WARMUP_STEPS.map((_, i) => !!prev[i]);
+    }
+    if (wu.exerciseKey !== ex.key) {
+      wu.exerciseKey = ex.key;
+      /* Follow the new first exercise's working weight unless the user has started checking sets */
+      if (!wu.done.some(Boolean)) wu.targetWeight = null;
+    }
+    return wu;
+  }
+
+  function getWarmupPlan(workout) {
+    const ex = workout && workout.exercises && workout.exercises[0];
+    if (!ex) return null;
+    const wu = ensureWarmup(workout);
+    const hasCustom = wu.targetWeight != null && wu.targetWeight !== "" && Number.isFinite(Number(wu.targetWeight));
+    const targetWeight = hasCustom ? Number(wu.targetWeight) : defaultWarmupTarget(workout);
+    const sets = computeWarmupSets(targetWeight, 2.5).map((st, i) => Object.assign({}, st, { done: !!wu.done[i] }));
+    const doneCount = sets.filter((st) => st.done).length;
+    return {
+      exercise: ex,
+      targetWeight,
+      isCustomTarget: hasCustom,
+      sets,
+      doneCount,
+      totalCount: sets.length,
+      allDone: doneCount === sets.length,
+      collapsed: !!wu.collapsed,
+      skipped: !!wu.skipped,
+    };
+  }
+
+  function toggleWarmupSet(workoutId, stepIndex) {
+    const w = workoutById(workoutId);
+    if (!w) return null;
+    const wu = ensureWarmup(w);
+    if (!wu || stepIndex < 0 || stepIndex >= wu.done.length) return null;
+    wu.done[stepIndex] = !wu.done[stepIndex];
+    wu.skipped = false;
+    if (wu.done.every(Boolean)) wu.collapsed = true;
+    scheduleSave();
+    return getWarmupPlan(w);
+  }
+
+  function setWarmupTargetWeight(workoutId, rawValue) {
+    const w = workoutById(workoutId);
+    if (!w) return null;
+    const wu = ensureWarmup(w);
+    if (!wu) return null;
+    const cleaned = String(rawValue == null ? "" : rawValue).replace(",", ".").trim();
+    if (cleaned === "") {
+      wu.targetWeight = null;
+    } else {
+      const n = Number(cleaned);
+      if (Number.isFinite(n) && n >= 0 && n <= 999) {
+        wu.targetWeight = n;
+      }
+    }
+    scheduleSave();
+    return getWarmupPlan(w);
+  }
+
+  function setWarmupCollapsed(workoutId, collapsed) {
+    const w = workoutById(workoutId);
+    if (!w) return null;
+    const wu = ensureWarmup(w);
+    if (!wu) return null;
+    wu.collapsed = !!collapsed;
+    if (!wu.collapsed) wu.skipped = false;
+    scheduleSave();
+    return getWarmupPlan(w);
+  }
+
+  function skipWarmup(workoutId) {
+    const w = workoutById(workoutId);
+    if (!w) return null;
+    const wu = ensureWarmup(w);
+    if (!wu) return null;
+    wu.skipped = true;
+    wu.collapsed = true;
+    scheduleSave();
+    return getWarmupPlan(w);
+  }
   global.VELA_DATA = {
     STORAGE_KEY,
     load,
@@ -2861,5 +3028,13 @@
     formatLogged,
     formatAim,
     formatVolumeKg,
+    WARMUP_STEPS,
+    computeWarmupSets,
+    formatWarmupKg,
+    getWarmupPlan,
+    toggleWarmupSet,
+    setWarmupTargetWeight,
+    setWarmupCollapsed,
+    skipWarmup,
   };
 })(window);
