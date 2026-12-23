@@ -63,7 +63,7 @@ with sync_playwright() as p:
         check(box and box["x"] + box["width"] > 330 and box["y"] < 140, f"[{tag}] (i) sits in the top-right corner", box)
         check(info.get_attribute("aria-label") == "Source", f"[{tag}] (i) labelled Source")
         check(page.locator('#content [data-testid="tips-credit"]').count() == 0, f"[{tag}] bottom credit line dropped")
-        check(page.locator('#content [data-testid="tip-card"]').count() == 31, f"[{tag}] 31 tips still shown")
+        check(page.locator('#content [data-testid="tip-card"]').count() == 45, f"[{tag}] 45 tips shown")
         for t in ("home", "progress", "settings"):
             pass
         page.screenshot(path=str(SHOTS / f"tips-header-{tag}.png"))
