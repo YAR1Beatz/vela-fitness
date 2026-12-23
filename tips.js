@@ -1,5 +1,5 @@
 /* VELA v43: Tips tab content. Short paraphrased tips based on the Max-OT Week 2 lesson
-   (AST Sports Science). Written in our own words; no article text is copied. */
+   (AST Sports Science). v53: meal plan + nutrition from Jeff Willet's "Basic Nutrition Plan Outline". Written in our own words; no article text is copied. */
 (function () {
   window.VELA_TIPS = {
     credit: "Based on Max-OT by Jeff Willet, article by Paul Delia (AST Sports Science)",
@@ -8,7 +8,7 @@
     author: "Article by Paul Delia",
     publisher: "AST Sports Science",
     title: "Max-OT Week-2",
-    intro: "Week 2 of Max-OT: how to warm up, which sets matter, and what to skip.",
+    intro: "Week 2 of Max-OT: how to warm up, which sets matter, and what to skip. Plus Jeff Willet’s basic nutrition plan.",
     sections: [
       { id: "mindset", title: "Mindset", tips: [
         ["Every rep has a job", "Each rep is either building muscle or getting you ready to. If you can’t say which, skip it."],
@@ -52,6 +52,24 @@
         ["Muscle memory", "Your last set seems to shape how the muscle adapts, and strength may be affected even more."],
         ["Never end light and high-rep", "You don’t want your muscle to link its last memory to a light set."],
         ["It carries between workouts", "The article says this effect helps tie one workout to the next. It also notes there is little formal research and that it may be exercise-specific."]
+      ] },
+      { id: "meals", title: "Daily meal plan", tips: [
+        ["Breakfast", "A protein source, such as egg whites or whey protein, plus oatmeal or another carb."],
+        ["Mid-morning", "A meal replacement shake."],
+        ["Lunch", "Chicken breast or another protein, with salad or vegetables."],
+        ["Mid-afternoon", "If lunch is more than 3 hours before training, add a small meal of protein and vegetables, or a shake, so you don’t train on empty."],
+        ["Right after training", "A whey protein drink with carbs. Creatine and L-glutamine can be added to help recovery and growth."],
+        ["Post-workout meal", "Within 1–3 hours of training: chicken, lean beef, fish or turkey, plus potato or another carb."],
+        ["Evening", "A meal replacement shake, or a protein source with vegetables."]
+      ] },
+      { id: "nutrition", title: "Nutrition", tips: [
+        ["Protein every meal", "Eat every few hours and build every meal around a protein source."],
+        ["Don’t go 3+ hours without food", "Long gaps with no nutrition slow your metabolism."],
+        ["Shakes fill the gaps", "A good meal replacement shake works as an in-between meal, or for any meal when real food is hard to get to."],
+        ["Carbs around training", "Keep most carbs in your first meal and around your workout: a protein/carb drink right after, then rice, potato or pasta in the next meal."],
+        ["Train early? Shift it", "If you train in the morning, move the post-workout drink and meal earlier in the day."],
+        ["Vegetables the rest of the day", "To get leaner and control calories, other meals use vegetables as the carb. They keep calories low."],
+        ["Steady protein builds muscle", "Regular protein every few hours supports muscle growth and keeps your metabolism up."]
       ] }
     ]
   };
