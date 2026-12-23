@@ -11,8 +11,8 @@
   <script>
     /* Theme before first paint (no flash). Dark is the default; White is opt-in (localStorage vela-theme-v1). */
     (function () {
-      var KEY = "vela-theme-v1", META = { dark: ["#07111F", "black-translucent"], light: ["#E8E4DF", "default"] };
-      function get() { try { return localStorage.getItem(KEY) === "light" ? "light" : "dark"; } catch (e) { return "dark"; } }
+      var KEY = "vela-theme-v1", META = { dark: ["#07111F", "black-translucent"], light: ["#E8E4DF", "default"], blue: ["#000000", "black-translucent"] };
+      function get() { try { var v = localStorage.getItem(KEY); return v === "light" || v === "blue" ? v : "dark"; } catch (e) { return "dark"; } }
       function apply(t) {
         var d = document.documentElement, m = META[t];
         d.setAttribute("data-theme", t);
@@ -21,7 +21,7 @@
       }
       window.VELA_THEME = {
         get: get,
-        set: function (t) { t = t === "light" ? "light" : "dark"; try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); },
+        set: function (t) { t = t === "light" || t === "blue" ? t : "dark"; try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); },
         apply: apply
       };
       apply(get());

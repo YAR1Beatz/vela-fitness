@@ -82,9 +82,9 @@
     back: `<svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M13.5 5.5 7.5 11l6 5.5" stroke="var(--text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     gear: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="var(--text)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M9.7 3.85c.1-.55.57-.95 1.13-.95h2.34c.56 0 1.03.4 1.13.95l.2 1.18c.5.14.97.36 1.39.64l1.1-.45c.53-.22 1.14 0 1.44.5l1.17 2.02c.3.52.2 1.18-.24 1.57l-.92.8c.1.48.16.98.16 1.5s-.06 1.02-.16 1.5l.92.8c.44.39.54 1.05.24 1.57l-1.17 2.02c-.3.5-.91.72-1.44.5l-1.1-.45c-.42.28-.89.5-1.39.64l-.2 1.18c-.1.55-.57.95-1.13.95h-2.34c-.56 0-1.03-.4-1.13-.95l-.2-1.18a6.4 6.4 0 0 1-1.39-.64l-1.1.45c-.53.22-1.14 0-1.44-.5L4.12 15.6c-.3-.52-.2-1.18.24-1.57l.92-.8A6.1 6.1 0 0 1 5.12 12c0-.52.06-1.02.16-1.5l-.92-.8c-.44-.39-.54-1.05-.24-1.57l1.17-2.02c.3-.5.91-.72 1.44-.5l1.1.45c.42-.28.89-.5 1.39-.64l.2-1.18z"/><circle cx="12" cy="12" r="2.55" stroke="var(--text)" stroke-width="1.6"/></svg>`,
     plus: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 2v8M2 6h8" stroke="var(--accent-t)" stroke-width="1.6" stroke-linecap="round"/></svg>`,
-    info: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.2" stroke="var(--accent-t)" stroke-width="1.4"/><path d="M8 7.2V11.2" stroke="var(--accent-t)" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="5.2" r="0.8" fill="#1EE0C8"/></svg>`,
+    info: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.2" stroke="var(--accent-t)" stroke-width="1.4"/><path d="M8 7.2V11.2" stroke="var(--accent-t)" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="5.2" r="0.8" style="fill:var(--accent)"/></svg>`,
     chev: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M7 4.5 12 9l-5 4.5" stroke="var(--muted)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    checkFill: `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="12" fill="#1EE0C8"/><path d="M7.8 13.2 11.2 16.5 18.4 9.2" fill="none" stroke="#04261F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    checkFill: `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="12" style="fill:var(--accent)"/><path d="M7.8 13.2 11.2 16.5 18.4 9.2" fill="none" style="stroke:var(--accent-ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     checkEmpty: `<svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><circle cx="13" cy="13" r="11" stroke="var(--accent-t)" stroke-width="1.6" opacity="0.55"/></svg>`,
     history: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 3.2a4.8 4.8 0 1 1-4.4 3" stroke="var(--muted)" stroke-width="1.4" stroke-linecap="round"/><path d="M3 3.4v2.6h2.6M8 5.5V8l1.8 1.2" stroke="var(--muted)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     notes: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4.2 2.8h5.2L12 5.4v7.8H4.2V2.8z" stroke="var(--muted)" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.3 2.8v2.8H12M6 8.2h4.2M6 10.6h3.2" stroke="var(--muted)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -111,7 +111,7 @@
     tabSettings: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M9.7 3.85c.1-.55.57-.95 1.13-.95h2.34c.56 0 1.03.4 1.13.95l.2 1.18c.5.14.97.36 1.39.64l1.1-.45c.53-.22 1.14 0 1.44.5l1.17 2.02c.3.52.2 1.18-.24 1.57l-.92.8c.1.48.16.98.16 1.5s-.06 1.02-.16 1.5l.92.8c.44.39.54 1.05.24 1.57l-1.17 2.02c-.3.5-.91.72-1.44.5l-1.1-.45c-.42.28-.89.5-1.39.64l-.2 1.18c-.1.55-.57.95-1.13.95h-2.34c-.56 0-1.03-.4-1.13-.95l-.2-1.18a6.4 6.4 0 0 1-1.39-.64l-1.1.45c-.53.22-1.14 0-1.44-.5L4.12 15.6c-.3-.52-.2-1.18.24-1.57l.92-.8A6.1 6.1 0 0 1 5.12 12c0-.52.06-1.02.16-1.5l-.92-.8c-.44-.39-.54-1.05-.24-1.57l1.17-2.02c.3-.5.91-.72 1.44-.5l1.1.45c.42-.28.89-.5 1.39-.64l.2-1.18z"/><circle cx="12" cy="12" r="2.55" stroke="currentColor" stroke-width="1.6"/></svg>`,
     arrowUp: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4.5 11 9 6.5l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     arrowDown: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    weekCheck: `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="10" fill="#1EE0C8"/><path d="M6.6 11.2 9.4 14 15.6 7.6" fill="none" stroke="#04261F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    weekCheck: `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="10" style="fill:var(--accent)"/><path d="M6.6 11.2 9.4 14 15.6 7.6" fill="none" style="stroke:var(--accent-ink)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   };
 
   function esc(s) {
@@ -332,8 +332,8 @@
     return `<svg class="weight-svg" viewBox="0 0 ${W} ${H}" width="100%" height="148" role="img" aria-label="Body weight over time" data-testid="weight-chart" preserveAspectRatio="xMidYMid meet">
       <defs>
         <linearGradient id="vela-weight-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#1EE0C8" stop-opacity="0.32"/>
-          <stop offset="100%" stop-color="#1EE0C8" stop-opacity="0.02"/>
+          <stop offset="0%" style="stop-color:var(--accent)" stop-opacity="0.32"/>
+          <stop offset="100%" style="stop-color:var(--accent)" stop-opacity="0.02"/>
         </linearGradient>
       </defs>
       <line class="grid" x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" />
@@ -2198,6 +2198,7 @@
     return `<div class="theme-seg" role="group" aria-label="Appearance" data-testid="theme-seg">
       <button type="button" data-action="set-theme" data-val="dark" data-testid="theme-dark" class="${cur === "dark" ? "on" : ""}" aria-pressed="${cur === "dark"}">Dark</button>
       <button type="button" data-action="set-theme" data-val="light" data-testid="theme-light" class="${cur === "light" ? "on" : ""}" aria-pressed="${cur === "light"}">White</button>
+      <button type="button" data-action="set-theme" data-val="blue" data-testid="theme-blue" class="${cur === "blue" ? "on" : ""}" aria-pressed="${cur === "blue"}">Black &amp; Blue</button>
     </div>`;
   }
 
